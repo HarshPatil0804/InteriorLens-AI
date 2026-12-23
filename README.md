@@ -41,7 +41,7 @@ Three primary visualization categories:
 
 ## Project Status
 
-**Phase 02D — local integration.** The frontend is a minimal application shell with a connection indicator. It calls only the same-origin `GET /api/connection` route, which probes the local FastAPI process. Only process liveness is implemented. A connected indicator does not imply database, GPU, segmentation, catalogue or rendering readiness. No customer data, accounts, uploads or visualization tools are supported. Further phases require owner approval.
+**Phase 03A — secure data foundation (on branch `feature/phase-03a-data-foundation`, waiting for owner approval).** The Phase 02D shell and connection indicator are unchanged. The backend now includes local database, migration, private storage and authorization primitives. No HTTP route exposes them; `GET /health` is the only FastAPI route. Only process liveness is exposed. A connected indicator does not imply database, GPU, segmentation, catalogue or rendering readiness. No customer data, accounts, uploads or visualization tools are supported. Further phases require owner approval.
 
 ### Integration behavior
 
@@ -55,7 +55,17 @@ Three primary visualization categories:
 
 - Frontend settings are server-only. Do not use `NEXT_PUBLIC_*` variables for backend configuration. Do not put credentials in environment files.
 - `frontend/.env.example` documents `INTERIORLENS_BACKEND_ORIGIN=http://127.0.0.1:8000`. Copy it to `frontend/.env.local` only if that default is correct. Real environment files are ignored by Git; the example stays trackable.
-- No external production service is configured or required.
+- No external production service is configured or required. Backend data settings are listed in `backend/.env.example` and the section below.
+
+### Data foundation (Phase 03A)
+
+- **Database**: local SQLite file through SQLAlchemy 2.1.10 and Alembic 1.20.1. `INTERIORLENS_DATABASE_PATH` sets the development file (default `storage/dev.db`). `INTERIORLENS_TEST_DATABASE_PATH` is required for the `test` environment and must differ from the development path. Only file paths ending in `.db`, `.sqlite` or `.sqlite3` are accepted. URLs and in-memory databases are rejected. A test path that names the same physical file as the development database, including through a hard link, is rejected.
+- **Connections**: each connection enables foreign keys, WAL journal, `synchronous=NORMAL` and a 5000 ms busy timeout. Transactions start with an explicit `BEGIN`, so a failed migration rolls back its schema changes. Use `Database.session()` or `Database.transaction()`; call `Database.dispose()` at shutdown.
+- **Migrations**: from the project root run `.\\.venv\\Scripts\\python.exe -m alembic -c backend/alembic.ini upgrade head`. Revision `0001_foundation` creates `projects`, `rooms`, their constraints and triggers that keep ownership and lineage columns write-once. Tests migrate disposable databases only.
+- **Storage**: `PrivateStorage` writes under `INTERIORLENS_STORAGE_ROOT` (default `storage/`). The layout is `projects/{projectId}/{originals|working|masks|renders}/{fileId}` with private staging in `projects/{projectId}/tmp/`. Project and file references are server-generated and validated. Originals are immutable and published once. Derived areas publish atomically. SHA-256 is verified on read. Drive paths, UNC paths, links, junctions and reparse points are rejected. A per-call byte limit can only lower the configured cap. `cleanup_staging(projectId)` removes abandoned staging. No route serves these files. `PrivateStorage` performs no authorization; a caller must first authorize the project for the trusted owner.
+- **Authorization**: `OwnerContext` holds the trusted principal. `UnconfiguredAuthenticator` always denies. `create_project`, `get_project`, `list_projects`, `rename_project`, `create_room` and `get_room` require an explicit transaction, reject owner fields in payloads and scope every query by owner. Missing and foreign private resources return the same `404 NOT_FOUND` error. Tests use synthetic identities only.
+- **Contracts**: contract versions are independent under Data contracts §10. The specification is 2.2.0, `GET /health` stays 2.1.0, the frontend connection snapshot stays 2.2.0 and protected operations stay 2.0.0. Phase 03A adds no route and changes no contract.
+- **Concurrency**: SQLite allows one writer at a time. WAL allows readers during a write. A writer waits up to `busy_timeout_ms` before it fails. Keep the database on a local disk, not a network share.
 
 ### Windows frontend quick start
 
@@ -118,7 +128,7 @@ For development use `npm.cmd run dev` instead of build and start. Open http://12
 
 ### Test commands
 
-- Backend: `.\\.venv\\Scripts\\python.exe -B -m pytest -c backend/pytest.ini backend/tests -q`, plus `.\\.venv\\Scripts\\python.exe -m pip check`.
+- Backend: `.\\.venv\\Scripts\\python.exe -B -m pytest -c backend/pytest.ini backend/tests -q`, plus `.\\.venv\\Scripts\\python.exe -m pip check`. The suite covers health, database configuration, migrations, sessions, authorization and storage. On Windows the symlink escape test skips without Developer Mode or administrator rights; junction escape tests still run. Test files go to the ignored project `tmp/` directory.
 - Frontend unit and component tests: `npm.cmd run test` in `frontend`.
 - Frontend checks and production build: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build`.
 - Browser tests: `npm.cmd run test:e2e` in `frontend` uses the production server. `TEST_DEV=1 npm.cmd run test:e2e` uses the development server. Keep ports 3000 and 8000 free. The connection tests start and stop their own backend process on 127.0.0.1:8000. Screenshots are written to the ignored `frontend/test-results` directory.
@@ -129,6 +139,11 @@ For development use `npm.cmd run dev` instead of build and start. Open http://12
 - The connection check runs once per page load. Use reload to recheck. There is no automatic retry or polling.
 - No project, room, catalogue, upload, editor or export features exist yet. No authentication or shared use is supported.
 - Both servers are loopback-only. No public binding or deployment is configured.
+- Phase 03A adds internal primitives only. No project or room endpoint, upload, mask, variant or render exists yet.
+- Production authentication is not implemented. `UnconfiguredAuthenticator` denies all requests; only synthetic test identities are supported.
+- Encrypted client names, key management, deletion, retention, signed URLs and file uploads are not implemented.
+- Storage directories do not set Windows ACLs. Reparse-point checks and atomic writes reduce races, but another local process with write access to the storage root can still race path checks.
+- SQLite is the development database. Production persistence remains PENDING.
 
 ## Documentation
 

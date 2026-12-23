@@ -1,6 +1,8 @@
 # Security and data isolation
 
-**Phase 01B.2 | Planned requirements only.** No authentication, authorization or other control described here is claimed to be implemented. The tests below are future acceptance criteria.
+**Phase 01B.2 specification, updated for Phase 03A implementation status.** The local foundation implements owner-scoped database queries, opaque private storage references with SHA-256 checks and fail-closed authorization primitives with synthetic test identities only. No HTTP endpoint exposes them. Authentication, encryption, uploads, signed URLs, deletion and deployment controls remain unimplemented. The tests below remain future acceptance criteria.
+
+**Phase 03A implementation boundary.** `PrivateStorage` validates references, enforces the configured byte cap and rejects links, but it performs no ownership check. Only trusted server code may call it, with a project identifier that the same request already authorized for the trusted `OwnerContext` (for example with `require_project_access`). A client-supplied project or file identifier must never reach it directly. Room creation primitives take the original file reference and digests from trusted server-side storage results, not from a client payload. Authentication, key management and encryption remain unimplemented.
 
 [Product requirements](PRODUCT_REQUIREMENTS.md) define security targets. [Data contracts](DATA_CONTRACTS.md) govern all payloads. Apply these controls to the [architecture](SYSTEM_ARCHITECTURE.md) and [rendering pipeline](RENDERING_PIPELINE.md).
 
