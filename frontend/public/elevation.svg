@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" fill="none" stroke="#645f53" stroke-width="1.6" stroke-linejoin="round">
+  <!-- Interior elevation, drawn in local coordinates. -->
+  <defs>
+    <pattern id="slats" width="7" height="8" patternUnits="userSpaceOnUse">
+      <rect width="7" height="8" fill="#cbac8b" stroke="none"/>
+      <path d="M1 0V8" stroke="#896849" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <path fill="#ede9de" stroke="none" d="M39 412V191a153 153 0 0 1 306 0v221Z"/>
+  <path fill="#f8f7f3" d="M75 412V191a117 117 0 0 1 234 0v221Z"/>
+  <path d="M84 412V191a108 108 0 0 1 216 0v221M192 74v338M84 191h216M84 290h216"/>
+  <path stroke="#c2bfb2" stroke-width="1" d="M21 191h43m-11-9v18M21 412h555M38 439h452M130 461h372M429 51h128m-16-10v20M541 72v310"/>
+  <path d="M433 51v75"/>
+  <circle cx="433" cy="178" r="25" fill="#fffefa"/>
+  <path fill="#ab7456" d="M362 176Q374 126 433 126T504 176Z"/>
+  <path fill="#e2d6c7" d="M299 394h223v18H299z"/>
+  <path fill="url(#slats)" d="M275 309h266v86H275z"/>
+  <path d="M408 309v86M275 317h266M275 387h266"/>
+  <path fill="#faf7ef" d="M270 301h276v8H270zM470 301c-13-16-10-31 5-41l-3-16h23l-3 16c15 10 18 25 5 41z"/>
+  <path d="M484 244q-4-28-36-32m36 32q15-28 35-34"/>
+  <path fill="#838871" d="M466 217q-6-21-28-15 5 15 28 15ZM497 225q2-19 24-22-4 17-24 22Z"/>
+  <path fill="#f8f7f3" d="M93 399l-6 25h11l10-25m169 0 6 25h-11l-10-25"/>
+  <path fill="#d2c9b9" d="M83 377v-88q0-36 36-36h132q36 0 36 36v88z"/>
+  <rect x="85" y="349" width="200" height="51" rx="12" fill="#b2b29e"/>
+  <rect x="98" y="331" width="174" height="39" rx="14" fill="#e0dfd1"/>
+  <path fill="#c5c6b4" d="M82 400q-13 0-13-14v-69a23 23 0 0 1 46 0v83zM288 400q13 0 13-14v-69a23 23 0 0 0-46 0v83z"/>
+  <path d="M115 383h140M67 424h241"/>
+</svg>

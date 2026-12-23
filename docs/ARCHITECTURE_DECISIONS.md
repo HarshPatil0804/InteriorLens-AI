@@ -1,0 +1,338 @@
+# InteriorLens AI architecture decisions
+
+Phase 01E.1 • Documentation only • Phase 01D approved
+
+ACCEPTED records governing direction. PROPOSED needs approval. PENDING needs evidence or a choice. The matrix records specification changes only. [Data contracts](DATA_CONTRACTS.md) remains the sole interface authority. No implementation or later phase is authorized.
+
+## Invariants
+
+Use exact validated catalogue products and immutable asset versions. Keep original room bytes immutable and customer data project-private. Extract geometry separately from deterministic final rendering. Never use unrestricted generative editing or invent products. Automatically detect, separate and number walls for independent catalogue colours. Automatically detect floors and apply perspective-correct textures. Place lights and hanging items from manual points. Support manual correction, either product/photo order and responsive phone, tablet and desktop workflows. The initial local MVP requires no paid AI API.
+
+## Document key
+
+A = [AGENTS](../AGENTS.md), R = [README](../README.md), P = [Product requirements](PRODUCT_REQUIREMENTS.md), S = [System architecture](SYSTEM_ARCHITECTURE.md), C = [Data contracts](DATA_CONTRACTS.md), L = [Rendering pipeline](RENDERING_PIPELINE.md), I = [Security and isolation](SECURITY_AND_DATA_ISOLATION.md), T = [Testing strategy](TESTING_STRATEGY.md), Q = [Quality gates](QUALITY_GATES.md), D = [Development roadmap](DEVELOPMENT_ROADMAP.md). Section references use this key throughout.
+
+## Phase 01E.1 reconciliation matrix
+
+All rows applied to documentation only. C 2.0.0 breaks the draft v1 shapes because a single unversioned reference cannot enforce ownership, precise replay or independent assignments. The v2 spec uses main asset role and per-file hashes for multi-file bundles. A shared Contract-Version header keeps paired requests and responses synchronized without changing route paths.
+
+| Item | Original conflict and sources | Applied direction and affected documents | Remaining checkpoint |
+| --- | --- | --- | --- |
+| 001 | S §3 category routes vs C §6 saved variants | S/C/L use one variant dispatcher and discriminated operations | G1 wire tests |
+| 002 | C §9 blanket 403 vs I private absence | C/I/S/T/Q distinguish 401, private 404 and visible-action 403 | G2 enumeration tests |
+| 003 | C §6 single assignment vs T/D composition | C/L/T permit ordered same-category operations, immutable history and later mixed layers | Mixed major requires new scope |
+| 004 | C §4 lacks revisions, L §5 pinning open | C/L/S pin accepted immutable masks, provenance and digests | G3 offline replay |
+| 005 | S §2 image-only cache vs I project scope | C/I/S/L/T isolate private manifests and reauthorize hits | G2 poisoning tests |
+| 006 | P §§3,5 story vs aggregate targets | Q governs P/T/D comparisons with separate populations and timings | Empirical sign-off |
+| 007 | P §4.3 P1 vs §6 minimum | P/C/L/Q/D require bounded P0 shadows and on/off where applicable | Asset validation in 06 |
+| 008 | D documentation milestone vs A §7 | D/R preserve A and reserve initial commit for approved Phase 02 | Final audit and staged review |
+| A | S §7 viewer token vs I owner-only | S/I/P/R restrict MVP to owner | Separate sharing design |
+| B | S §2 foreign keys treated as permissions | S/I/T/Q require scoped transactions and owner checks | G2 negative tests |
+| C | S §3 and C §5 inconsistent product keys | C/S/P/I/T pin brand_id, product_id, asset_version and digest | Verify supplier records |
+| D | C §§4–6 incomplete wall, placement and effect geometry | C/L/S/T bind oriented coordinates, numbered masks, transforms, anchors and permission maps | Controlled fixtures |
+| E | S §6 batching vs T local hardware | S/C/T/Q/D restrict GPU concurrency, overload and recovery | Measure queue and memory budgets |
+
+## Decision records
+
+### ADR-001 — Unified variant rendering
+
+**Status** — ACCEPTED
+
+- **Context** — S and C disagree on where parameters live.
+- **Decision** — Keep POST /projects/{projectId}/variants with CreateVariantRequest containing roomId, name, optional description and renderSpec. Return CreateVariantResponse with variant and optional renderJobId. Validate category and parameters together. POST /projects/{projectId}/variants/{variantId}/render accepts RenderVariantRequest with optional priority only. Return RenderVariantResponse with jobId and queued or started. GET /render/jobs/{jobId} returns GetRenderJobResponse with queued, running, completed or failed. Both submission paths use the same dispatcher.
+- **Alternatives considered** — Three public routes or resubmitting parameters at execution.
+- **Rationale** — One validated snapshot prevents divergent replay.
+- **Consequences** — Dispatch wall-colour → WallColourParameters (wallMask, wallNumber, asset, blendMode, finish/opacity), floor-texture → FloorTextureParameters (floorMask, plane, asset, pattern, origin, rotation, scale and grout), light-fixture → LightFixtureParameters (position, asset, resolved mounting point, rotation, height and light controls). Keep separate renderers. Future combined requests use the same creation envelope with a combined discriminator and ordered typed operations under a new contract major.
+- **Security implications** — Use strict Pydantic validation, reject extra keys and unauthorized references. Use C §9 ApiError for HTTP failures and RenderError for failed jobs with safe code, message, correlationId and recoverable flag.
+- **Testing requirements** — Round-trip each request/response pair, enforce status transitions, bad discriminators, incompatible versions and job isolation.
+- **Affected documentation** — S §3, C §§6,9–10, L §§2–4, T API
+- **Remaining questions** — C §§6,10 define version negotiation and started-to-running mapping. Breaking changes require a major version.
+
+### ADR-002 — Private resource authorization
+
+**Status** — ACCEPTED
+
+- **Context** — A guessable resource must not disclose ownership.
+- **Decision** — Authenticate first (401 if absent or invalid). Resolve ownership from trusted createdBy and scope each parent and child. Missing or inaccessible private objects return identical 404 NOT_FOUND. Use 403 FORBIDDEN only for a prohibited action on an object the caller may know exists.
+- **Alternatives considered** — Universal 403 or universal 404.
+- **Rationale** — Conceal private existence while keeping visible action errors useful.
+- **Consequences** — Check before retrieval, rendering, cache lookup and delivery, including job polling. Recheck at execution, publication and signed-link redemption.
+- **Security implications** — Match body shape, message and headers without IDs, paths or private metadata. Use fresh opaque correlation IDs.
+- **Testing requirements** — Compare absent and foreign responses including timing distributions, swap same-owner project children and revoke queued access. Assert no asset reads, cache hits or side effects.
+- **Affected documentation** — C §§3,6,9, I Ownership, S §§3,7, T Adversarial
+- **Remaining questions** — PENDING before shared use. Resolve provider and viewer permissions. Owner-only until approved.
+
+### ADR-003 — Ordered operations and history
+
+**Status** — ACCEPTED
+
+- **Context** — One category does not imply one wall.
+- **Decision** — Freeze an ordered list per state revision. MVP allows only one category per list, including separate assignments to numbered walls. Map existing single parameters to one operation internally. Future mixed order is walls, floors, then objects in explicit back-to-front order. Apply each object shadow behind its cutout and bounded glow after it.
+- **Alternatives considered** — Flatten successive exports or invent a combined engine.
+- **Rationale** — Replay from the original preserves editability.
+- **Consequences** — Pin stable operation IDs and predecessor references. Reject missing, cyclic or forward dependencies. Later operations win authorized overlaps only. Undo/redo select immutable snapshots, a new edit branches history and reset selects the original.
+- **Security implications** — Intersect each write with its approved visible mask minus protected pixels. Never allow a later layer to expand earlier permissions.
+- **Testing requirements** — Replay ordered overlaps, distinct wall colours, undo, redo and reset. Reject mixed MVP payloads.
+- **Affected documentation** — C §6, L §§1–4, T Category oracles, D Phase 07
+- **Remaining questions** — C §6 specifies one operation per assignment. Mixed workflows need later approval.
+
+### ADR-004 — Immutable geometry and replay
+
+**Status** — ACCEPTED
+
+- **Context** — Model reruns can produce different geometry.
+- **Decision** — Every render pins project, room, original identity and SHA-256, accepted mask ID, immutable revision and SHA-256 per operation including placement footprint and effects, model ID/version, preprocessing configuration and digest, coordinate convention, geometry, brand/product and asset IDs, versions and hashes, renderer and configuration versions, parameters and seed.
+- **Alternatives considered** — Resolve latest mask or infer on demand.
+- **Rationale** — Reproducing a segmentation experiment is independent of reproducing a render.
+- **Consequences** — Persist accepted masks before dispatch. Manual correction creates a child revision retaining provenance. For purely manual geometry record an explicit no-model origin and versioned geometry producer. Never invent a model.
+- **Security implications** — Bind normalized coordinates to the oriented image, top-left origin, x right and y down. Map finite [0,1] axes to [0,W−1] and [0,H−1]. Reject missing or mismatched dependencies.
+- **Testing requirements** — Replay with inference disabled after upgrades and corrections. Verify zero model calls, original hashes and authorized historic revisions. Reject stale references for new edits.
+- **Affected documentation** — C §§4,6–7, L §5, I Request and render validation
+- **Remaining questions** — C §§4,6 specify revision retrieval, conflicts, manual origin and hashing. Verify in 03.
+
+### ADR-005 — Project-private caches
+
+**Status** — ACCEPTED
+
+- **Context** — Equal images do not imply shared permissions.
+- **Decision** — Namespace all private entries by project and room. Hash the complete ADR-004 manifest including ordered categories, mask revisions and digests, asset hashes, canonical parameters, model, renderer and config versions, runtime, colour profile and encoder. Include extraction settings for segmentation caches.
+- **Alternatives considered** — Image-only hashes or concatenating strings.
+- **Rationale** — Complete structured keys prevent ambiguous or stale reuse.
+- **Consequences** — Materialize schema defaults, reject duplicate keys and nonfinite values, normalize negative zero, preserve array order and serialize a versioned typed object as canonical UTF-8 JSON using RFC 8785 before SHA-256. Exclude clocks and job IDs. Changed inputs miss. Purge on deletion and invalidate revoked or corrupt entries.
+- **Security implications** — Authorize and verify rights before every hit. Never deduplicate private outputs across projects. Only immutable licensed catalogue content may use a separate read-only global cache.
+- **Testing requirements** — Compare Python and TypeScript canonical vectors, permuted keys and operation order. Vary every input, poison entries and test identical photos across projects.
+- **Affected documentation** — S §§2,6, C §6, I Request and render validation, T Deterministic replay
+- **Remaining questions** — Cross-language canonical vectors required in 03.
+
+### ADR-006 — Quality authority and measurement
+
+**Status** — ACCEPTED
+
+- **Context** — Stories mix individual limits with population statistics.
+- **Decision** — Q is the canonical gate register and T defines procedures. Require 100% original SHA-256 preservation, zero unauthorized pixel changes, 100% deterministic pixels in the pinned environment and 100% forbidden cross-project rejection. Enforce ADR-016 byte checks separately.
+- **Alternatives considered** — Treat every estimate as a release guarantee.
+- **Rationale** — Correctness cannot be averaged away.
+- **Consequences** — Use the threshold crosswalk below. Unmeasured accuracy and latency remain provisional.
+- **Security implications** — Only explicit masks authorize writes. Antialiasing defaults to zero extra width. Any guard needs versioned approved width and bitmap clipped to visible surfaces. Shadow and light masks must be separately approved before rendering.
+- **Testing requirements** — Inject a one-unit spill, fail missing mandatory evidence and retain raw distributions, counts and failures.
+- **Affected documentation** — P §§3,5, T Metrics and Hardware, Q G2–G8
+- **Remaining questions** — PENDING after 04/05 and 08 benchmarks. Owner ratifies binding targets.
+
+### ADR-007 — Controlled lighting is P0
+
+**Status** — ACCEPTED
+
+- **Context** — The minimum checklist requires shadow and light states.
+- **Decision** — Require exact catalogue cutout derived from a verified 3D asset or sprite with depth, explicit resolved anchor, manual plane placement, catalogue scale, rotation and alpha compositing. Support controlled shadows for applicable fixtures and on/off with bounded glow for emitters.
+- **Alternatives considered** — Plain overlays or full scene simulation.
+- **Rationale** — Meet the checklist without claiming photometric accuracy.
+- **Consequences** — Pin effect kernels, intensity, offsets and clipping masks. P1/P2 includes physically based rendering, ray tracing, generated reflections, metric intensity, full-room relighting and global illumination.
+- **Security implications** — Exclude protected pixels and reject effects lacking permissions. Off disables emission.
+- **Testing requirements** — Verify anchor endpoints, scale, transparent edges, shadow bounds, on/off replay and zero spill outside footprint and approved effects.
+- **Affected documentation** — P §§4.3,6, C §6, L §4, D Phase 06
+- **Remaining questions** — PENDING before 06. Verify asset format, calibration and effect presets.
+
+### ADR-008 — Initial commit and phase gates
+
+**Status** — ACCEPTED
+
+- **Context** — The documentation milestone precedes permission to commit.
+- **Decision** — Complete the architecture audit after approved 01E edits. Obtain owner approval before Phase 02. Only in Phase 02 normalize to main, create the authorized structure, test, review and report. Obtain explicit owner acceptance before the first local conventional commit.
+- **Alternatives considered** — Commit documentation during 01D.
+- **Rationale** — A §§1,7 govern the milestone.
+- **Consequences** — Verify branch, staged names and full staged diff including documentation against the approved inventory immediately before committing.
+- **Security implications** — Exclude unrelated files, customer data, credentials and local environments. No remote, push or deployment implied.
+- **Testing requirements** — Record actual status, staged review and approval evidence. Stop on mismatch.
+- **Affected documentation** — A §§1,7, D Phases 01–02, R status
+- **Remaining questions** — None for timing.
+
+### ADR-009 — Development stack
+
+**Status** — ACCEPTED
+
+- **Context** — Windows development requires a reproducible baseline.
+- **Decision** — Next.js, TypeScript and Tailwind with FastAPI, Pydantic, Python 3.11, OpenCV, NumPy, Pillow and SQLite for development.
+- **Alternatives considered** — Alternative Python runtimes or production database locally.
+- **Rationale** — Matches approved tooling.
+- **Consequences** — Lock verified packages before builds. Phase 02B uses pip-compatible direct requirements (.in) and complete SHA-256 wheel locks for Windows AMD64 CPython 3.11. The development lock includes the runtime lock. Keep approved packaging tools in bootstrap.lock, separate from application dependencies. This uses the existing installer without an additional resolver. On changes resolve both inputs with pip dry-run reports, verify non-yanked PyPI release metadata and wheel digests, review licences and advisories, regenerate exact pins, check runtime closure separately and test with hash enforcement. Other platforms require separate resolution.
+- **Security implications** — Review native dependencies and advisories.
+- **Testing requirements** — Clean build and contract smoke tests.
+- **Affected documentation** — R stack, S §§2,5, D Phase 02
+- **Remaining questions** — PENDING in 02. Node and package versions and renderer backend require verification.
+
+**Phase 02C frontend locking** — Use exact direct pins, npm 11 and the npm lockfile in frontend for Node 24. Verify with npm ci using strict peers, engine checks and disabled lifecycle scripts. Inspect integrity, native packages, licences and advisories before updates. Use the standalone Next ESLint plugin with typescript-eslint because the full configuration pulls plugins whose declared ranges exclude ESLint 10. The Playwright suite uses an installed browser to avoid unnecessary downloads. Windows x64 was tested. Other targets require verification.
+
+### ADR-010 — Local-first processing
+
+**Status** — ACCEPTED
+
+- **Context** — Customer photographs are private.
+- **Decision** — Use local processing and loopback development without mandatory paid APIs.
+- **Alternatives considered** — External inference by default.
+- **Rationale** — Reduce disclosure and recurring cost.
+- **Consequences** — External processing requires separate authorization and approved terms.
+- **Security implications** — No customer transfer without consent and purpose limits.
+- **Testing requirements** — Verify offline paths and no unapproved egress.
+- **Affected documentation** — A §§2–3, I Lifecycle, S §5
+- **Remaining questions** — None for local default.
+
+### ADR-011 — Commercial model eligibility
+
+**Status** — PENDING
+
+- **Context** — Architecture and checkpoint licences can differ.
+- **Decision** — Require separate evidence for code, weights, training data and intended commercial redistribution. No production selection.
+- **Alternatives considered** — Infer rights from model family.
+- **Rationale** — Avoid unsupported rights claims.
+- **Consequences** — SegFormer, PP-LiteSeg, MobileSAM and Depth Anything V2 Small remain candidates only. ADE20K is not cleared. Earlier model lists confer no approval.
+- **Security implications** — Verify provenance and digests before loading.
+- **Testing requirements** — Review terms for evaluation before acquisition and repeat G9 before shipping.
+- **Affected documentation** — P §7, S §9, T Dependency, Q G9
+- **Remaining questions** — PENDING in 03–05 and 09. Approve eligible candidates and evidence or block affected use.
+
+### ADR-012 — Catalogue rights
+
+**Status** — ACCEPTED
+
+- **Context** — Product codes may collide across brands.
+- **Decision** — Resolve exact brand, product, version and digest. Verify rights for import, rendering, export and redistribution.
+- **Alternatives considered** — Lookup by bare code or use substitutes.
+- **Rationale** — Protect identity and commercial permissions.
+- **Consequences** — Block missing, expired or revoked rights even for cached results.
+- **Security implications** — Restrict registry writes and separate private files.
+- **Testing requirements** — Exercise collisions, tampering and licence expiry.
+- **Affected documentation** — P §7, C §5, I Request and render validation
+- **Remaining questions** — PENDING before 03 ingestion. Confirm identifier encoding and vendor evidence.
+
+### ADR-013 — CPU and GPU qualification
+
+**Status** — PROPOSED
+
+- **Context** — The reference laptop has 4 GB VRAM and 16 GB RAM.
+- **Decision** — Evaluate batch one CPU and GPU at 512 and 640 px. Pin the execution backend for each replay.
+- **Alternatives considered** — GPU-only execution or silent degradation.
+- **Rationale** — Feasibility needs measured evidence.
+- **Consequences** — Bound queues. Allow explicit reported CPU retry only if validated.
+- **Security implications** — Clear failed jobs without mixing project buffers.
+- **Testing requirements** — Measure cold/warm percentiles, RAM, VRAM, concurrent requests and OOM recovery.
+- **Affected documentation** — S §§5–6, T Hardware, Q G7–G8
+- **Remaining questions** — PENDING in 04–05 and 08. Select backend and capacity from evidence.
+
+### ADR-014 — Safe decoding budgets
+
+**Status** — PENDING
+
+- **Context** — Compressed size does not bound decoded memory.
+- **Decision** — Keep JPEG, PNG and HEIC at most 50,000,000 bytes. Validate signatures and stream length. Require dimension, pixel, decoded byte, time and memory limits before enabling uploads.
+- **Alternatives considered** — Fixed conservative caps or measured worker profiles.
+- **Rationale** — Avoid exhausting the host.
+- **Consequences** — Orient derivatives once and preserve raw originals.
+- **Security implications** — Reject malformed images and decompression bombs. Strip private metadata.
+- **Testing requirements** — Exercise limit boundaries, spoofing, all EXIF orientations and cleanup.
+- **Affected documentation** — P FR-PL-002, I Upload, T Adversarial
+- **Remaining questions** — PENDING before 03 uploads. Benchmark codecs and choose budgets.
+
+### ADR-015 — Retention and deletion schedules
+
+**Status** — PENDING
+
+- **Context** — Recovery needs compete with privacy.
+- **Decision** — Retain originals during authorized project lifetime. Revoke access on deletion, cancel work and purge related files, records, keys and caches.
+- **Alternatives considered** — Short expiry or longer recovery windows.
+- **Rationale** — Avoid indefinite abandoned data.
+- **Consequences** — Track failed purges and prevent resurrection from backups.
+- **Security implications** — Constrain cleanup to verified scope.
+- **Testing requirements** — Test crash cleanup, deletion races and restore.
+- **Affected documentation** — I Lifecycle, D Phases 03,09
+- **Remaining questions** — PENDING before customer use. Approve temporary, audit, cache and backup expiry and deletion deadlines.
+
+### ADR-016 — Lossless verification
+
+**Status** — ACCEPTED
+
+- **Context** — Exports may include timestamps or lossy encoding.
+- **Decision** — Compare every decoded channel and dimension against frozen oriented reference pixels outside authorized regions and across full replay outputs. Require byte-identical canonical lossless PNG with pinned runtime, codec, compression, metadata and colour conversion.
+- **Alternatives considered** — JPEG or visual similarity checks.
+- **Rationale** — Equal pixels alone do not prove stable encoding.
+- **Consequences** — Keep timestamped PNG, JPEG and PDF exports separate from canonical files.
+- **Security implications** — Strip private metadata and retain original byte identity.
+- **Testing requirements** — Compare uncached repeats, fresh process and cache hit. Check PNG bytes and decoded samples separately.
+- **Affected documentation** — P §5.2, L §1, T Deterministic replay, Q G3
+- **Remaining questions** — PENDING before 04. Pin profile, interpolation, rounding and encoder settings.
+
+### ADR-017 — Responsive editor state
+
+**Status** — ACCEPTED
+
+- **Context** — Either input may arrive first.
+- **Decision** — Maintain project-scoped draft selection independent of capture order. Validate both before submission. Use oriented source coordinates across phone, tablet and desktop.
+- **Alternatives considered** — Screen-relative saved clicks or fixed wizard order.
+- **Rationale** — Keep placement stable across devices.
+- **Consequences** — Invert zoom and letterboxing before saving coordinates.
+- **Security implications** — Clear stale project state and reject late foreign replies.
+- **Testing requirements** — Test both orders, touch and keyboard at 375, 768 and 1366 CSS px.
+- **Affected documentation** — S §2.1, T Browser, D Phase 07
+- **Remaining questions** — PENDING before 07. Validate preview library and camera support.
+
+### ADR-018 — Deployment feasibility
+
+**Status** — PENDING
+
+- **Context** — A local candidate is not a production deployment.
+- **Decision** — Keep hosting undecided until security, cost, capacity and recovery evidence is reviewed.
+- **Alternatives considered** — Local distribution or managed infrastructure.
+- **Rationale** — No verified production capacity exists.
+- **Consequences** — Require separate owner deployment approval.
+- **Security implications** — Gate shared use on authentication, isolation, transport protection and recovery.
+- **Testing requirements** — Review access controls, restore, load, privacy and rollback evidence.
+- **Affected documentation** — S §§5–6, I Lifecycle, D Phase 09
+- **Remaining questions** — PENDING in 09. Select hosting, persistence, provider and operating budget.
+
+## ADR-006 threshold crosswalk for 01E.1
+
+All model and time figures are proposed targets without measurements. Keep raw story results visible for owner review. Never use an aggregate to certify every individual case.
+
+| Existing requirements | Reporting in Q |
+| --- | --- |
+| P US-WC-001 >90% wall IoU vs G5 union median ≥0.90 and instance median ≥0.85 | Report strict story pass fraction separately from both medians, including unmatched instances. |
+| P US-FT-001 >85% floor IoU vs G5 median ≥0.90 and p10 ≥0.80 | Preserve strict per-image pass fraction alongside both distribution measures. |
+| P wall detection <5 s vs §5.1 CPU <3 s and GPU <1 s p95 | Report story completion below 5 s separately. Measure detection p95 by backend on 12 MP inputs, cold and warm separately. Floor CPU <5 s and GPU <2 s p95 on the same proposed workload. |
+| P US-WC-003 switching <1 s vs wall API <500 ms. Floor <1 s and fixture <2 s lack percentile. | Report user-visible switching independently. Use provisional p95 submission through completed result including queue, warp or shadows, excluding segmentation. Report cache hits separately. |
+| P §5.1 expects 10 development and 100+ production users. T includes a separate 10-client trial. | Define degradation tolerance. Production load, 99.5% uptime and <0.1% valid-request errors need deployment-specific observation windows. Laptop tests cannot certify them. |
+| P FR-WC-007 pixel equality vs P §5.2 and L §1 byte identity | Require both as specified in ADR-016. Retain Q G4 controlled limits for ΔE00 median ≤1.5 and max ≤3, corner RMS ≤3 px at 1080p, drift ≤1% and per-axis error ≤0.005. |
+
+## Phase 02A amendment to ADR-001 and ADR-002
+
+F01 adds only the process probe in [Data contracts §9.1](DATA_CONTRACTS.md). The public, dependency-free GET /health route permits monitoring without private credentials or a version header. Existing protected endpoints retain their checks. Dependency readiness, authenticated diagnostics and implementation are outside this amendment. A new independent operation warrants a MINOR specification release (2.1.0). Forcing the new header or changing persisted manifests would break existing 2.0.0 callers and replay, so those contracts remain unchanged. Verify isolation, version behavior and safe failures under the F01 testing specification.
+
+### Open audit checkpoints — PENDING
+
+The owner must review the following before dependent work. No resolution is implied by F01.
+
+- Phase 03 before persistence and lifecycle APIs — F02 partial segmentation state, F04 variant branching, F07 catalogue bundle hashing and F08 project transitions. Require typed cases and negative tests.
+- Before dependent geometry, job and correction APIs in Phases 03–06 — F03 geometry revision creation, F05 render cancellation and F06 correction schema. Require reviewed request/response pairs, lineage and cancellation evidence.
+- Phases 03 and 07 — expand lifecycle, search filter and format-specific export acceptance cases before the respective workflow exits.
+
+## Phase 02D amendment to ADR-001 and ADR-010
+
+A dedicated same-origin Next.js connection snapshot avoids browser access to backend configuration and keeps FastAPI CORS closed. The 2.2.0 specification adds an independent boolean response, preserving FastAPI liveness 2.1.0 and protected operations 2.0.0. Unlike a generic proxy, the handler accepts no target or arbitrary path, does not forward credentials and reports only a validated process connectivity sample. Use bounded cancellation and no caching. Test malformed responses and actual stop, restart and reload behavior in both server modes.
+
+## Outstanding decision checkpoints
+
+PENDING items and ADR-013 remain subject to evidence. The project owner makes each approval decision on the named reviewer's evidence. Scope-specific blocks do not prevent unrelated foundation work.
+
+| Decision or alternatives | Reviewer and required evidence | Phase and blocking effect |
+| --- | --- | --- |
+| Exact Python, Node, package and native versions | Platform lead, clean Windows lockfile builds and security review | 02 before adopting dependencies |
+| CUDA/cuDNN or CPU path, backend, queue capacity and memory limits | Platform lead, driver compatibility, peak RAM/VRAM, OOM and cancellation runs | 04–05 before GPU use, 08 before capacity claims |
+| Production segmentation and confidence policy | Vision lead, instance and floor scores, failure cases and latency | 04–05 evaluation, 08 selection. Blocks model-dependent acceptance |
+| Model code, checkpoints and training rights | Licensing reviewer, source terms and commercial permissions per artifact | 03–05 before applicable use, 09 before release |
+| Development and held-out dataset rights | QA lead, provenance, consent, split and evaluation permissions | 03 before acquisition, 08 before evaluation and release |
+| Catalogue licensing, ingestion, 3D or depth sprite format | Catalogue lead, supplier rights, format survey, anchor and asset validation | 03 before ingestion, 06 before placement, 09 distribution |
+| Colour space, renderer, rounding, preview and encoder pins | Rendering lead, ICC vectors, pinned replay, browser and camera tests | 04 before rendering acceptance, 07 editor exit |
+| Decoder limits | Security lead, measured codec resource profiles and hostile files | 03 before enabling uploads |
+| Retention periods, key management and identity provider | Security lead, deletion policy, restore tests and isolation review | 03 before private data, 08 before authenticated deployment |
+| Performance targets and measurement windows | QA lead, raw latency, load, reliability and stability evidence | 08–09 before claims. Provisional misses follow Q |
+| Hosting and production persistence | Platform lead, cost, PostgreSQL compatibility, recovery and privacy review | 09 before deployment, no local development block |
+
+Remaining implementation evidence is governed by Q. No automatic phase transition.

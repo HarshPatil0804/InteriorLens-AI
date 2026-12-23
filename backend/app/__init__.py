@@ -1,0 +1,1 @@
+"""InteriorLens AI local backend."""
