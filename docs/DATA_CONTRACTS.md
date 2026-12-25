@@ -1,8 +1,10 @@
 # Data Contracts — InteriorLens AI
 
-**Version**: 2.2.0  
-**Phase**: 01 — Requirements & Architecture  
-**Status** — Phase 01E.1 specification only
+**Version**: 2.3.0
+
+**Phase**: 01 — Requirements & Architecture; Phase 03B.1 authentication extension
+
+**Status** — Authoritative specification with Phase 02A, 02D and 03B.1 amendments
 
 ---
 
@@ -791,11 +793,31 @@ The handler sends a fresh GET /health with Contract-Version: 2.1.0 to the single
 
 Invalid GET inputs return 400 INVALID_REQUEST using §9 ApiError. Non-GET methods return 405 with Allow: GET and no payload. No other backend operation is exposed.
 
+### 9.3 Authenticated identity (`GET /auth/me`)
+
+`GET /auth/me` is the only protected FastAPI identity operation in Phase 03B.1. It requires a valid Supabase Auth access token in exactly one `Authorization: Bearer <token>` header. Missing, duplicated, malformed, unsigned, wrongly signed, wrongly issued, wrongly targeted, expired, anonymous, service-role or otherwise invalid tokens return 401 UNAUTHENTICATED with `WWW-Authenticate: Bearer` using §9 ApiError. Authentication is checked before version validation. Access tokens are never returned, logged or included in an error.
+
+After authentication, the request must send `Contract-Version: 2.3.0` exactly once. Missing, duplicate or other versions, query parameters and nonempty bodies return 400 INVALID_REQUEST using §9 ApiError. Non-GET methods return 405 METHOD_NOT_ALLOWED with `Allow: GET`. A handled internal failure returns 500 INTERNAL_ERROR with a generic message and fresh opaque correlationId. Every response sets `Cache-Control: no-store` and `Pragma: no-cache`; successful responses also set `Contract-Version: 2.3.0` and `Vary: Authorization`. No CORS headers are added.
+
+A successful response is HTTP 200 `application/json` with exactly this shape:
+
+```typescript
+interface AuthMeResponse {
+  user: {
+    id: UserId;            // canonical lowercase Supabase subject UUID (owner identifier)
+    email: string | null;  // verified token email claim, or null when absent
+  };
+}
+```
+
+No access token, refresh token, session identifier, provider metadata, role, metadata fields or profile data are returned. Client-supplied owner headers, query values and body fields are ignored or rejected; ownership never comes from them. Supabase Auth is the trusted identity provider per ADR-019. Tokens must be signed with an asymmetric key (ES256 or RS256) published at the configured project's `/auth/v1/.well-known/jwks.json`; HS256, `none` and unsigned tokens are rejected. Verification checks the exact configured issuer, audience (default `authenticated`), expiration, `nbf` when present, `iat`, a UUID subject, `role: authenticated`, absence of anonymous or service-role identities, `session_id` format when present, and a bounded token size with 30 seconds of clock skew. Logout revokes refresh capability; an already issued access token stays cryptographically valid until it expires unless a separate revocation check is added in a later approved phase.
+
 ## 10. Contract Versioning
-The specification advances to 2.2.0 for the independent frontend snapshot. FastAPI liveness remains 2.1.0 and RenderManifest remains 2.0.0. Except for §§9.1–9.2, require Contract-Version: 2.0.0 on API requests and echo on responses. Reject unsupported versions with 400 INVALID_REQUEST after authentication. This preimplementation major changes shared file references, identities, masks, errors and operation lists. All envelopes evolve together. Never pass private paths or raw exception text in error details.
+The specification advances to 2.3.0 for the independent authenticated identity operation. FastAPI liveness remains 2.1.0, the frontend connection snapshot remains 2.2.0 and RenderManifest remains 2.0.0. `GET /auth/me` requires and echoes Contract-Version 2.3.0 after authentication. Except for §§9.1–9.3, require Contract-Version: 2.0.0 on API requests and echo on responses. Reject unsupported versions with 400 INVALID_REQUEST after authentication. This preimplementation major changes shared file references, identities, masks, errors and operation lists. All envelopes evolve together. Never pass private paths or raw exception text in error details.
 
 | Contract | Version | Breaking Change Policy |
 |----------|---------|------------------------|
+| AuthMeResponse (`GET /auth/me`) | 2.3.0 | Additive independent authenticated operation. |
 | ConnectionSnapshot | 2.2.0 | Additive frontend-only operation. |
 | Health | 2.1.0 | New standalone operation. Version paired request and response together. |
 | Project | 2.0.0 | MAJOR: field removal, type change |

@@ -254,15 +254,15 @@ Use (brand_id, product_id, asset_version) per Data contracts §5. Preserve exact
 **Decision**: 
 **Blocked By**: Team Docker familiarity; CI/CD pipeline constraints
 
-### PENDING: Authentication Provider
+### Authentication Provider (resolved for Phase 03B.1)
 **Context**: Email/password (P2) vs SSO (future); impacts user model, session management.
 **Options**:
 - NextAuth.js (Auth.js) — flexible, many providers, self-hosted
 - Clerk — managed, generous free tier, vendor lock-in
-- Supabase Auth — integrated with PostgreSQL, Row Level Security
+- Supabase Auth — managed identity service with asymmetric JWKS tokens
 - Custom JWT — full control, reinventing wheels
-**Decision**: 
-**Blocked By**: Phase 08 (Testing & Validation) timeline; budget for managed services
+**Decision**: The owner approved Supabase Auth and Phase 03B.1 implements email/password registration, confirmation, sign-in, recovery and sign-out with independent FastAPI token verification (ADR-019). Application data stays in local SQLite; no Supabase PostgreSQL migration or paid services. Google OAuth remains unconfigured.
+**Blocked By**: None for the provider choice. Live email delivery needs custom SMTP or a send-email hook because the free built-in email provider is restricted. Production deployment remains blocked by the security and hosting checkpoints.
 
 ---
 

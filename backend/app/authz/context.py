@@ -1,4 +1,4 @@
-"""Trusted owner context. No production authentication is implemented."""
+"""Trusted owner context. Supabase Auth verifies identity; unconfigured denies."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class OwnerContext:
 
 
 class Authenticator(Protocol):
-    """Interface for a future approved authentication provider."""
+    """Interface implemented by the approved authentication provider."""
 
     def authenticate(self, request: object) -> OwnerContext | None:
         """Return the trusted owner for a request, or None to deny access."""
@@ -35,7 +35,7 @@ class Authenticator(Protocol):
 
 
 class UnconfiguredAuthenticator:
-    """Fail-closed default until a production identity provider is approved."""
+    """Fail-closed default used when no authentication provider is configured."""
 
     def authenticate(self, request: object) -> OwnerContext | None:
         return None
