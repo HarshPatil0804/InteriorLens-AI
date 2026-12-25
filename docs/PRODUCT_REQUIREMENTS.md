@@ -263,6 +263,7 @@ Use (brand_id, product_id, asset_version) per Data contracts §5. Preserve exact
 - Custom JWT — full control, reinventing wheels
 **Decision**: The owner approved Supabase Auth and Phase 03B.1 implements email/password registration, confirmation, sign-in, recovery and sign-out with independent FastAPI token verification (ADR-019). Application data stays in local SQLite; no Supabase PostgreSQL migration or paid services. Google OAuth remains unconfigured.
 **Blocked By**: None for the provider choice. Live email delivery needs custom SMTP or a send-email hook because the free built-in email provider is restricted. Production deployment remains blocked by the security and hosting checkpoints.
+**Alternative (PROPOSED, 25 December 2026)**: Firebase Authentication with Supabase PostgreSQL and Storage was assessed as a potential alternative (ADR-020, PROPOSED). It is not accepted and does not replace Supabase Auth. The priority email action is resolving PB-02 through Supabase custom SMTP or the Send Email hook; no authentication migration is initiated. PB-19 to PB-25 are conditional Firebase migration risks that activate only if Firebase is selected and do not block the accepted Supabase architecture. See [Production feasibility](PRODUCTION_FEASIBILITY.md) §12 for the comparison, secure provisioning and linking requirements, durable deletion workflow, migration effort and proof-of-concept criteria.
 
 ---
 
