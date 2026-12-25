@@ -100,6 +100,39 @@ Each exit below requires a review report and explicit owner acceptance. Risks re
 3. **04 and 05 comparison** — Use the development split for selection. Measure automatic wall union, one-to-one instance IoU including missed and merged walls, floor IoU, low-confidence failures and correction burden. Report median wall union ≥0.90, instance ≥0.85, floor ≥0.90 and floor p10 ≥0.80 as provisional G5 targets. Never score manual edits as automatic success.
 4. **08 qualification and 09 confirmation** — Benchmark batch one at 512 and 640 px on CPU and GPU, cold and warm p50/p95/p99, peak RAM/VRAM, sustained concurrency, explicit CPU retry and OOM recovery per the testing strategy. Freeze versions before blinded evaluation. Persist accepted masks with provenance. Rendering never reruns segmentation. If no eligible candidate works, block affected acceptance and replan.
 
+## Phase 03G — Zero-Cost Production Feasibility (planning checkpoint approved; implementation not approved)
+
+Planning status: the owner approved Phase 03G as a planning checkpoint on 25 December 2026. This approval covers planning only. It does not approve implementation of any checkpoint, deployment, dependency installation, service configuration, billing activation, model download or architecture change. Production architecture changes remain subject to future ADR approval and empirical verification.
+
+Hours: the approved 225-hour baseline and its table are unchanged. The additional 38–50 hours below are provisional and separate from the baseline. Do not add them to the baseline table. Full findings and provider sources are in [Production feasibility](PRODUCTION_FEASIBILITY.md).
+
+Purpose: qualify a zero-cost public deployment for 1,000–5,000 registered users without activating paid plans, with graceful degradation when free quotas run out. Zero cost is a target, not a guarantee: free limits, terms and prices can change.
+
+| Checkpoint | Scope | Provisional hours |
+| --- | --- | --- |
+| 03G.1 — Deployment compatibility | Run the Cloudflare Next.js compatibility check; test Workers and static hosting options; confirm free subdomain, PWA install and HTTPS cookie behavior. No claim is made that Python FastAPI or OpenCV run on Workers. | 6–8 |
+| 03G.2 — Production database feasibility | Prototype the PostgreSQL migration, owner-scoped queries, Row Level Security and versioned migrations; test manual backup and restore. | 8–10 |
+| 03G.3 — Browser inference feasibility | Measure candidate lightweight models with WebGPU and WebAssembly fallback on phone, tablet and laptop; verify model licences and quality-gate status separately. No model selected and no production quality gate passed here. | 10–12 |
+| 03G.4 — Storage and recovery feasibility | IndexedDB local-first originals, catalogue cache, import/export, deletion and recovery from browser storage loss; optional quota-limited sync evaluation (Supabase Storage, R2 without automatic activation). | 6–8 |
+| 03G.5 — Free-tier capacity qualification | Measure against the illustrative workload; verify free-model allowlist, quota tracking, rate limits, fail-closed behavior on quota exhaustion and current provider limits and terms. | 4–6 |
+| 03G.6 — Architecture decision reconciliation | Record evidence, reconcile proposed decisions with existing ADRs and request owner approval. No decision becomes ACCEPTED without approval. | 4–6 |
+| **Total (provisional)** | | **38–50** |
+
+### Possible overlap with existing roadmap work
+
+The provisional hours cover only production-specific qualification work. Deduct any work already done under another phase and record the mapping, so that hours are not counted twice.
+
+| Checkpoint | Related existing roadmap work |
+| --- | --- |
+| 03G.1 | Phase 02 browser and connection checks; Phase 07 browser workflows; Phase 08 browser compatibility; Phase 09 D71 deployment assessment. |
+| 03G.2 | Phase 03 storage and ownership; Phase 08 real access enforcement; Phase 09 D72 retention, backup, recovery and restore exercise. |
+| 03G.3 | Phase 04–06 segmentation and geometry checks; Phase 08 D62–63 benchmarks; future model selection checkpoint 4 (08 qualification); Phase 09 D70 evaluation. |
+| 03G.4 | Phase 03 scoped storage; Phase 09 D72 retention, backup, recovery and rollback. |
+| 03G.5 | Phase 08 D60–63 queues, caching and exhaustion recovery; Phase 09 D71 support-cost assessment. |
+| 03G.6 | Each phase review report; Phase 09 D75 owner acceptance. |
+
+Entry to implementation requires owner approval of the Phase 03B.1 commit and separate approval for the checkpoint to start. Exit requires an evidence report per checkpoint and owner acceptance. All provider limits and terms must be reverified before use; the research document marks unverified claims as PENDING REVERIFICATION.
+
 ## Implementation workflow
 
 **Plan → Implement → Test → Review → Report → Owner approval → Commit**
