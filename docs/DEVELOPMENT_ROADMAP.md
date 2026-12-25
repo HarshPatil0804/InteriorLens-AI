@@ -6,6 +6,8 @@ Phase 01E.1 planning baseline. Phase 01D approved. Every subsequent phase requir
 
 One primary developer with coding agents, three focused hours per working day. The baseline covers remaining architecture work through an owner-tested local MVP candidate. It excludes prior work, waiting for approvals or licences, unattended compute time, model training, large catalogue production and public deployment. The planning range is 60–90 working days (180–270 hours), with no guaranteed upper bound. Do not compress mandatory tests to meet the lower estimate.
 
+**Phase 03B.1 scope note** — The owner-approved Supabase Auth foundation was delivered as an incremental part of Phase 03 (Core platform) before project and room routes. It is an authentication foundation only; it adds no project, room, catalogue, rendering or AI functionality. The baseline estimate above is not changed here. Phase 03B.2 and the remaining catalogue and platform work still require separate approval and should be re-estimated against actual effort before the next commitment.
+
 Use Windows 11, 16 GB RAM, RTX 3050 Laptop GPU with 4 GB VRAM, Python 3.11, FastAPI, SQLite, Next.js and TypeScript. Prefer free local tools and licensed assets. No mandatory paid AI APIs. Assume a small representative catalogue, existing usable checkpoints and rights-cleared annotated images. If one developer must source and double-annotate the entire evaluation set or train a model, estimate that work separately and move the release forecast.
 
 - **P0 — MVP**. Preserve every P0 in [Product requirements](PRODUCT_REQUIREMENTS.md). Include isolated project lifecycle, immutable photographs, validated versioned products, deterministic replay, both selection orders, automatic numbered wall instances with independent colours, automatic floor masks and plane estimation, scaled perspective tiling, manual correction, click-to-plane product placement at catalogue scale, responsive editing, comparison, undo/redo/reset and PNG, JPEG and PDF export. No generative substitution or manual-only detection.
@@ -97,6 +99,44 @@ Each exit below requires a review report and explicit owner acceptance. Risks re
 2. **04 and 05 entry** — Run category-specific synthetic masks first. Require byte-identical pinned lossless replay, identical pixels, unchanged SHA-256 and zero unauthorized changes with inference disabled. Only explicitly approved evaluation work may acquire models.
 3. **04 and 05 comparison** — Use the development split for selection. Measure automatic wall union, one-to-one instance IoU including missed and merged walls, floor IoU, low-confidence failures and correction burden. Report median wall union ≥0.90, instance ≥0.85, floor ≥0.90 and floor p10 ≥0.80 as provisional G5 targets. Never score manual edits as automatic success.
 4. **08 qualification and 09 confirmation** — Benchmark batch one at 512 and 640 px on CPU and GPU, cold and warm p50/p95/p99, peak RAM/VRAM, sustained concurrency, explicit CPU retry and OOM recovery per the testing strategy. Freeze versions before blinded evaluation. Persist accepted masks with provenance. Rendering never reruns segmentation. If no eligible candidate works, block affected acceptance and replan.
+
+## Phase 03G — Zero-Cost Production Feasibility (planning checkpoint approved; implementation not approved)
+
+Planning status: the owner approved Phase 03G as a planning checkpoint on 25 December 2026. This approval covers planning only. It does not approve implementation of any checkpoint, deployment, dependency installation, service configuration, billing activation, model download or architecture change. Production architecture changes remain subject to future ADR approval and empirical verification.
+
+Hours: the approved 225-hour baseline and its table are unchanged. The additional 38–50 hours below are provisional and separate from the baseline. Do not add them to the baseline table. Full findings and provider sources are in [Production feasibility](PRODUCTION_FEASIBILITY.md).
+
+Purpose: qualify a zero-cost public deployment for 1,000–5,000 registered users without activating paid plans, with graceful degradation when free quotas run out. Zero cost is a target, not a guarantee: free limits, terms and prices can change.
+
+Planning scope: 03G.1 compares AWS Amplify Gen 3 hosting with Cloudflare hosting; 03G.2 compares Supabase PostgreSQL with Amplify PostgreSQL. This planning does not replace Supabase Auth, does not migrate the existing database, does not activate AWS services and does not change the approved 225-hour baseline or its schedule. Open blockers and their acceptance evidence are listed in the production blocker register in [Production feasibility](PRODUCTION_FEASIBILITY.md).
+
+Authentication alternative note: on 25 December 2026, Firebase Auth with Supabase PostgreSQL and Storage was assessed as a PROPOSED alternative in [Production feasibility](PRODUCTION_FEASIBILITY.md) §12. Supabase Auth remains approved under ADR-019. The priority email action is resolving PB-02 through Supabase custom SMTP or the Send Email hook; no authentication migration is initiated. PB-19 to PB-25 are conditional Firebase migration risks, active only if the owner selects Firebase, and do not block the accepted Supabase architecture. No auth replacement, Firebase project, dependency, user migration, billing account or new approved checkpoint follows from this assessment. A possible 03G.7 proof of concept is listed below as PROPOSED only; it requires separate owner approval and is outside the approved 03G scope and hour total.
+
+| Checkpoint | Scope | Provisional hours |
+| --- | --- | --- |
+| 03G.1 — Hosting compatibility (AWS Amplify Gen 3 versus Cloudflare) | Evaluate the AWS Amplify Gen 3 Next.js SSR adapter (Node.js 24, `proxy.ts` support, Next.js 16.5.3) and Cloudflare `vinext`/Workers in disposable environments; test builds, server routes, cookies, auth routes, PWA install, free subdomain and HTTPS cookie behavior. No claim is made that Python FastAPI or OpenCV run on Workers or Amplify Node.js compute; evaluate a separate Python-capable host. | 6–8 |
+| 03G.2 — Production database choice (Supabase PostgreSQL versus Amplify PostgreSQL) | Prototype the PostgreSQL migration, owner-scoped queries, Row Level Security and versioned Alembic migrations; compare Supabase Free and Amplify Basic PostgreSQL storage, compute, pause and backup/restore limits; test a manual dump and restore exercise. Do not migrate the existing database in planning. | 8–10 |
+| 03G.3 — Browser inference and rendering compatibility | Measure candidate lightweight models with WebGPU and WebAssembly fallback on phone, tablet and laptop; verify model licences and quality-gate status separately. No model selected and no production quality gate passed here. | 10–12 |
+| 03G.4 — Storage, backup and recovery feasibility | IndexedDB local-first originals, catalogue cache, import/export, deletion and recovery from browser storage loss; optional quota-limited sync evaluation (Supabase Storage, R2 without automatic activation, AWS storage add-ons billed separately); document and test manual backup/restore steps for the database candidates. | 6–8 |
+| 03G.5 — Measured free-tier capacity and resource quotas | Measure the illustrative workload against candidate providers; verify free-model allowlist, quota tracking, rate limits, fail-closed behavior on quota exhaustion, current provider limits, terms and billing boundaries. Do not treat published allowances as capacity or SLA guarantees. | 4–6 |
+| 03G.6 — Final evidence-based infrastructure selection | Record evidence, reconcile proposed decisions with existing ADRs, compare candidate hosting, PostgreSQL and auth options on evidence, and request owner approval. Do not replace Supabase Auth or accept any decision without approval. | 4–6 |
+| 03G.7 — Firebase Auth alternative proof of concept (PROPOSED, not approved, conditional, outside all approved totals) | Conditional on the owner selecting Firebase and giving separate approval. Time-boxed verification against the acceptance criteria in [Production feasibility](PRODUCTION_FEASIBILITY.md) §12.9: disposable Spark project with no billing account, Firebase JWT verification in FastAPI, issuer-bound identity mapping, secure provisioning and explicit linking, session/reset/revocation behavior, durable deletion workflow, email limits and failure modes. Do not start while PB-02 remains unresolved on the current Supabase Auth path. | 12–18 provisional, unapproved, not included in the 38–50 total or any other approved total |
+| **Total (provisional)** | | **38–50** |
+
+### Possible overlap with existing roadmap work
+
+The provisional hours cover only production-specific qualification work. Deduct any work already done under another phase and record the mapping, so that hours are not counted twice.
+
+| Checkpoint | Related existing roadmap work |
+| --- | --- |
+| 03G.1 | Phase 02 browser and connection checks; Phase 07 browser workflows; Phase 08 browser compatibility; Phase 09 D71 deployment assessment. |
+| 03G.2 | Phase 03 storage and ownership; Phase 08 real access enforcement; Phase 09 D72 retention, backup, recovery and restore exercise. |
+| 03G.3 | Phase 04–06 segmentation and geometry checks; Phase 08 D62–63 benchmarks; future model selection checkpoint 4 (08 qualification); Phase 09 D70 evaluation. |
+| 03G.4 | Phase 03 scoped storage; Phase 09 D72 retention, backup, recovery and rollback. |
+| 03G.5 | Phase 08 D60–63 queues, caching and exhaustion recovery; Phase 09 D71 support-cost assessment. |
+| 03G.6 | Each phase review report; Phase 09 D75 owner acceptance. |
+
+Entry to implementation requires owner approval of the Phase 03B.1 commit and separate approval for the checkpoint to start. Exit requires an evidence report per checkpoint and owner acceptance. All provider limits and terms must be reverified before use; the research document marks unverified claims as PENDING REVERIFICATION.
 
 ## Implementation workflow
 

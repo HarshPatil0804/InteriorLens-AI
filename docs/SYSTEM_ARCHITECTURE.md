@@ -111,6 +111,7 @@ All contracts defined in `docs/DATA_CONTRACTS.md`. Key endpoints:
 
 | Domain | Endpoints |
 |--------|-----------|
+| **Authentication** | `GET /auth/me` (Phase 03B.1, contract 2.3.0) |
 | **Projects** | `POST /projects`, `GET /projects`, `GET /projects/{projectId}`, `PATCH /projects/{projectId}`, `DELETE /projects/{projectId}` |
 | **Rooms** | `POST /projects/{projectId}/rooms`, `GET /projects/{projectId}/rooms/{roomId}`, `GET /projects/{projectId}/rooms/{roomId}/masks` |
 | **Catalogue** | `GET /catalogue/search`, `GET /catalogue/{brand_id}/{product_id}`, `POST /catalogue` (admin) |
@@ -119,6 +120,8 @@ All contracts defined in `docs/DATA_CONTRACTS.md`. Key endpoints:
 CreateVariantRequest freezes typed operations. RenderVariantRequest carries optional priority only. Both use one dispatcher, separate category engines and shared errors per [Data contracts](DATA_CONTRACTS.md) §§6,9. Reauthorize before loading data, checking private manifestHash caches, executing or serving results. Use 401 for missing authentication, indistinguishable 404 for hidden or absent private resources and 403 only for a forbidden action on a visible resource.
 
 Local development uses one trusted synthetic owner on loopback with negative test identities. Production requires authenticated sessions. No anonymous project access.
+
+**Authentication boundary (Phase 03B.1)** — Supabase Auth is the approved identity provider (ADR-019). The Next.js frontend uses the official `@supabase/ssr` cookie session and Next.js 16 `proxy.ts` session refresh. It exposes only sign-in, sign-up, confirmation status, password recovery, reset, error, callback, sign-out and a minimal protected `/workspace` placeholder. Reset access requires the official PKCE recovery exchange and a short-lived recovery marker bound to the verified session id. Callback and sign-out redirects are relative so cookies stay on the requested host. Server components forward only the verified access token to the fixed loopback FastAPI origin; refresh tokens never leave the cookie session and no client-controlled destination exists. FastAPI independently verifies access tokens against the configured asymmetric JWKS and exposes only `GET /auth/me` (contract 2.3.0) for identity. `GET /health` remains 2.1.0. Unconfigured authentication fails closed. The application database remains local SQLite; Supabase PostgreSQL is not used. Google OAuth remains unconfigured and disabled in the UI.
 
 ---
 
@@ -282,10 +285,11 @@ On the 4 GB GPU use batch size 1 and one active inference job across all workers
 **Options**: SQLite dev + PG prod; PG compatibility checks (Docker); SQLite with pg-compatible dialect
 **Blocked By**: Team Docker familiarity; CI/CD constraints
 
-### PENDING: Authentication Provider
+### Authentication Provider (resolved for Phase 03B.1)
 **Context**: Email/password vs SSO; impacts user model, sessions.
 **Options**: NextAuth.js, Clerk, Supabase Auth, Custom JWT
-**Blocked By**: Phase 08 timeline; budget for managed services
+**Decision**: Supabase Auth approved by the owner and implemented for Phase 03B.1 (ADR-019). The application database remains SQLite; Google OAuth and production deployment remain pending. Live provider verification (JWKS, invalid-token rejection, explicit refresh, automatic refresh near expiry on navigation, two-account isolation and single-account sign-out isolation) passed on 24 December 2026. The owner confirmed on 24 December 2026 that the successful post-reset sign-in used the new password and that the rejected sign-in attempt used the old password. Phase 03B.1 acceptance status is PASS.
+**Blocked By**: None for the provider choice; production deployment remains blocked by ADR-018 and security evidence.
 
 ---
 

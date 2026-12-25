@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.responses import PlainTextResponse
 
+from .auth_api import method_not_allowed as auth_method_not_allowed
 from .schemas import ApiError, HealthResponse, ProbeError
 
 VERSION = "2.1.0"
@@ -26,6 +27,8 @@ def failure(status: int) -> JSONResponse:
 async def method_error(request: Request, exc: HTTPException) -> Response:
     if request.url.path == "/health":
         return failure(405)
+    if request.url.path == "/auth/me":
+        return auth_method_not_allowed()
     return PlainTextResponse("Method not allowed", 405, headers=exc.headers)
 
 

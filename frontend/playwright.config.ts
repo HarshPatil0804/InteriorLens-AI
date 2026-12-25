@@ -22,6 +22,14 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 120_000,
     stdout: "pipe",
-    env: { NEXT_TELEMETRY_DISABLED: "1", PORT: "3000" },
+    env: {
+      NEXT_TELEMETRY_DISABLED: "1",
+      PORT: "3000",
+      // Deterministic, non-secret provider settings for browser tests. The
+      // external provider is always mocked in these specs; no live account or
+      // email is used. Server runtime reads these values (not baked at build).
+      NEXT_PUBLIC_SUPABASE_URL: "https://project-ref.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e_test_key_1234567890",
+    },
   },
 });
