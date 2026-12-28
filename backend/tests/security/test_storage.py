@@ -48,8 +48,14 @@ def _junction(source: Path, target: Path) -> bool:
 
 
 def test_root_rejects_unc_relative_and_empty_configuration(tmp_path: Path) -> None:
-    with pytest.raises(StorageConfigError):
-        load_storage_settings(environ={"INTERIORLENS_STORAGE_ROOT": r"\\server\share\storage"}, project_root=tmp_path)
+    windows_unc = r"\\server\share\storage"
+    if os.name == "nt":
+        with pytest.raises(StorageConfigError):
+            load_storage_settings(environ={"INTERIORLENS_STORAGE_ROOT": windows_unc}, project_root=tmp_path)
+    else:
+        # On POSIX, backslashes are ordinary filename characters; the path must stay under the project root.
+        confined = load_storage_settings(environ={"INTERIORLENS_STORAGE_ROOT": windows_unc}, project_root=tmp_path)
+        assert confined.root.is_relative_to(tmp_path.resolve())
     with pytest.raises(StorageConfigError):
         load_storage_settings(environ={"INTERIORLENS_STORAGE_ROOT": "//server/share/storage"}, project_root=tmp_path)
     with pytest.raises(StorageConfigError):
@@ -331,7 +337,10 @@ def test_symlink_escape_is_rejected(storage: PrivateStorage, storage_root: Path,
             storage.put_original(project, b"escape")
         assert target.read_bytes() == b"outside data"
     finally:
-        os.rmdir(originals)
+        if os.name == "nt":
+            os.rmdir(originals)
+        else:
+            originals.unlink()
 
 
 def test_failed_writes_clean_staging(storage: PrivateStorage, storage_root: Path) -> None:
