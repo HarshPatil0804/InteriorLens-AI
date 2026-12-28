@@ -21,10 +21,22 @@ def test_schema_is_closed():
 
 def test_openapi():
     spec = app.openapi()
-    assert spec["info"]["version"] == "2.3.0"
-    assert list(spec["paths"]) == ["/health", "/auth/me"]
+    assert spec["info"]["version"] == "3.0.0"
+    assert list(spec["paths"]) == ["/health", "/auth/me", "/projects", "/projects/{projectId}"]
     assert list(spec["paths"]["/health"]) == ["get"]
     assert list(spec["paths"]["/auth/me"]) == ["get"]
+    assert set(spec["paths"]["/projects"]) == {"get", "post"}
+    assert set(spec["paths"]["/projects/{projectId}"]) == {"get", "patch", "delete"}
+    for operation in (
+        spec["paths"]["/projects"]["post"],
+        spec["paths"]["/projects"]["get"],
+        spec["paths"]["/projects/{projectId}"]["get"],
+        spec["paths"]["/projects/{projectId}"]["patch"],
+        spec["paths"]["/projects/{projectId}"]["delete"],
+    ):
+        version_param = next(p for p in operation["parameters"] if p["name"] == "Contract-Version")
+        assert version_param["required"] is True
+        assert version_param["schema"]["enum"] == ["3.0.0"]
     probe = spec["paths"]["/health"]["get"]
     assert "requestBody" not in probe and not probe.get("security")
     assert probe["parameters"][0]["name"] == "Contract-Version"
@@ -56,3 +68,24 @@ def test_openapi():
     user_schema = spec["components"]["schemas"]["AuthenticatedUser"]
     assert user_schema["additionalProperties"] is False
     assert set(user_schema["properties"]) == {"id", "email"}
+
+    project_schema = spec["components"]["schemas"]["ProjectResponse"]
+    assert project_schema["additionalProperties"] is False
+    assert set(project_schema["properties"]) == {
+        "id", "name", "description", "createdAt", "updatedAt",
+        "createdBy", "status", "metadata",
+    }
+    assert set(project_schema["required"]) == {
+        "id", "name", "createdAt", "updatedAt", "createdBy", "status", "metadata",
+    }
+    assert "description" not in project_schema["required"]
+    metadata_schema = spec["components"]["schemas"]["ProjectMetadataResponse"]
+    assert metadata_schema["additionalProperties"] is False
+    assert set(metadata_schema["properties"]) == {"roomCount", "variantCount", "tags"}
+    assert set(metadata_schema["required"]) == {"roomCount", "variantCount", "tags"}
+    variant_schema = spec["components"]["schemas"]["ProjectVariantSummary"]
+    assert variant_schema["properties"]["status"]["enum"] == ["draft", "rendering", "ready", "failed"]
+    assert "415" in spec["paths"]["/projects"]["post"]["responses"]
+    assert "415" in spec["paths"]["/projects/{projectId}"]["patch"]["responses"]
+    assert "415" not in spec["paths"]["/projects"]["get"]["responses"]
+    assert "415" not in spec["paths"]["/projects/{projectId}"]["delete"]["responses"]

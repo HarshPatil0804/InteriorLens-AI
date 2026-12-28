@@ -578,8 +578,11 @@ async def test_health_and_route_surface_remain_restricted(client) -> None:
     health = await client.get("/health")
     assert health.status_code == 200 and health.json() == {"status": "ok"}
     assert health.headers["contract-version"] == "2.1.0"
-    for route in ("/docs", "/redoc", "/openapi.json", "/projects", "/rooms", "/auth/me/"):
+    for route in ("/docs", "/redoc", "/openapi.json", "/rooms", "/auth/me/"):
         assert (await client.get(route)).status_code == 404
+    # Phase 03B.2 adds authenticated project routes; anonymous access fails closed.
+    for route in ("/projects", "/projects/missing"):
+        assert (await client.get(route)).status_code == 401
     for route in ("/auth/signup", "/auth/sign-in", "/auth/callback", "/auth/logout"):
         assert (await client.get(route)).status_code == 404
     assert "access-control-allow-origin" not in (await client.get("/auth/me")).headers

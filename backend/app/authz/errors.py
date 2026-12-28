@@ -59,3 +59,10 @@ class InvalidInputError(AuthorizationError):
     code = "INVALID_REQUEST"
     recoverable = True
     default_message = "Invalid request."
+
+
+class UnsupportedMediaTypeError(AuthorizationError):
+    status_code = 415
+    code = "UNSUPPORTED_MEDIA_TYPE"
+    recoverable = True
+    default_message = "Use application/json."

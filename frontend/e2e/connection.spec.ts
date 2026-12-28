@@ -4,7 +4,9 @@ import { test, expect } from "@playwright/test";
 
 const BACKEND = "http://127.0.0.1:8000";
 const root = path.resolve(process.cwd(), "..");
-const python = path.join(root, ".venv", "Scripts", "python.exe");
+const python = process.platform === "win32"
+  ? path.join(root, ".venv", "Scripts", "python.exe")
+  : path.join(root, ".venv", "bin", "python");
 const sizes = [
   ["mobile", 390, 844],
   ["tablet", 768, 1024],
