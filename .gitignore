@@ -80,6 +80,11 @@ generated/
 !/tests/fixtures/**/*.png
 !/tests/fixtures/**/*.heic
 !/tests/fixtures/**/*.webp
+# Reviewed original frontend artwork and Phase 03C verification screenshots.
+!/frontend/public/images/hero-living-room.jpg
+!/frontend/public/images/room-dining.jpg
+!/frontend/public/images/room-study.jpg
+!/docs/screenshots/phase-03c/*.png
 # Temporary and IDE files
 .cache/
 tmp/
