@@ -1,10 +1,10 @@
 # Data Contracts — InteriorLens AI
 
-**Version**: 2.3.0
+**Version**: 3.0.0
 
-**Phase**: 01 — Requirements & Architecture; Phase 03B.1 authentication extension
+**Phase**: 01 — Requirements & Architecture; Phase 03B.1 authentication extension; Phase 03B.2 project API implementation and contract alignment
 
-**Status** — Authoritative specification with Phase 02A, 02D and 03B.1 amendments
+**Status** — Authoritative specification with Phase 02A, 02D, 03B.1 and 03B.2 amendments. Phase 03B.2 implements the Project API at contract 3.0.0; unrelated contracts keep their own versions.
 
 ---
 
@@ -64,13 +64,13 @@ interface FileRef {
 interface Project {
   id: ProjectId;
   name: string;
-  clientName?: string;           // Encrypted at rest
+  clientName?: string;           // Reserved; omitted until PB-13 encryption/key management
   description?: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
   createdBy: UserId;
   status: 'active' | 'archived' | 'deleted';
-  thumbnailRef?: FileRef;        // Cover image for dashboard
+  thumbnailRef?: FileRef;        // Reserved; omitted in Phase 03B.2
   metadata: ProjectMetadata;
 }
 
@@ -78,7 +78,7 @@ interface ProjectMetadata {
   roomCount: number;
   variantCount: number;
   lastRenderAt?: ISODateTime;
-  tags: string[];
+  tags: string[];                // Reserved; always [] in Phase 03B.2
 }
 ```
 
@@ -88,7 +88,6 @@ interface ProjectMetadata {
 // POST /projects
 interface CreateProjectRequest {
   name: string;
-  clientName?: string;
   description?: string;
 }
 
@@ -123,14 +122,14 @@ interface GetProjectResponse {
 // PATCH /projects/{projectId}
 interface UpdateProjectRequest {
   name?: string;
-  clientName?: string;
   description?: string;
   status?: 'active' | 'archived';
-  tags?: string[];
 }
 // DELETE /projects/{projectId} returns 204 after revocation
 // PATCH returns GetProjectResponse
 ```
+
+**Phase 03B.2 implementation note (Project contract 3.0.0)** — The five project operations are implemented at contract 3.0.0. `POST /projects` returns 201. `DELETE` returns 204 after owner access is revoked by soft deletion; deleted projects behave as absent. Request validation limits: `name` is 1–120 characters, must not be blank and rejects NUL and other control characters; `description` is up to 2000 characters, permits newline, carriage return and tab, rejects other control characters, and is nullable on PATCH to clear it; `status` on PATCH accepts only `active` or `archived`. `PATCH` requires at least one supported field and rejects null `name` or `status`. Unknown fields, duplicate JSON keys, non-finite numbers, malformed UTF-8 and JSON bodies over 64 KiB are rejected with 400 `INVALID_REQUEST`. A nonempty JSON body on POST or PATCH must use a single `Content-Type: application/json` header, optionally with `charset=utf-8`; a missing, duplicate or unsupported media type returns 415 `UNSUPPORTED_MEDIA_TYPE`; an empty body returns 400 `INVALID_REQUEST`. List defaults are `page=1` (range 1–1,000,000), `pageSize=20` (range 1–100), `sortBy=createdAt` (`createdAt`, `updatedAt` or `name`; name sort is case-insensitive), `sortOrder=desc` (`asc` or `desc`), optional `status` filter (`active` or `archived`; `deleted` matches no rows) and `search` up to 200 characters matching project name case-insensitively with `%`, `_` and backslash escaped. `search` containing NUL, C0 control characters or DEL is rejected with 400 `INVALID_REQUEST`. Pagination uses owner-scoped SQL `COUNT`, `LIMIT` and `OFFSET` with deterministic ordering (sort column plus project `id` ascending as tie-break); `total` counts every matching project for the owner, not only the current page. Unknown query parameters and duplicate query or `Contract-Version` parameters are rejected. `clientName` is deferred until PB-13 encryption and key management requirements are satisfied; `tags` is deferred to a future approved development scope. Neither is accepted on write in 3.0.0: requests that include `clientName` or `tags` are rejected with 400 `INVALID_REQUEST`, not silently discarded. Response `Project.clientName` and `thumbnailRef` are reserved and omitted; `metadata.tags` is always `[]` and `variants` is always `[]`. Unmatched paths under `/projects` return the §9 error envelope with 404 `NOT_FOUND` and `Contract-Version: 3.0.0`; unrelated routes keep existing behavior. Room upload and the room mask operations remain unimplemented.
 
 ---
 
@@ -754,7 +753,7 @@ interface GetExportResponse {
 ```typescript
 interface ApiError {
   error: {
-    code: string;                      // Machine-readable: "VALIDATION_ERROR", "NOT_FOUND", "RENDER_FAILED"
+    code: string;                      // Machine-readable: "INVALID_REQUEST", "UNAUTHENTICATED", "NOT_FOUND", "UNSUPPORTED_MEDIA_TYPE", "INTERNAL_ERROR"
     message: string;                   // Human-readable
     correlationId: CorrelationId;
     details?: Record<string, unknown>;
@@ -769,6 +768,7 @@ interface ApiError {
 // 403 - FORBIDDEN (known visible resource, prohibited action)
 // 404 - NOT_FOUND (indistinguishable absent or inaccessible private resource)
 // 409 - CONFLICT (concurrent modification)
+// 415 - UNSUPPORTED_MEDIA_TYPE (nonempty JSON body with missing, duplicate or unsupported Content-Type)
 // 422 - UNPROCESSABLE_ENTITY (semantic validation failed)
 // 429 - RATE_LIMITED
 // 500 - INTERNAL_ERROR
@@ -812,15 +812,21 @@ interface AuthMeResponse {
 
 No access token, refresh token, session identifier, provider metadata, role, metadata fields or profile data are returned. Client-supplied owner headers, query values and body fields are ignored or rejected; ownership never comes from them. Supabase Auth is the trusted identity provider per ADR-019. Tokens must be signed with an asymmetric key (ES256 or RS256) published at the configured project's `/auth/v1/.well-known/jwks.json`; HS256, `none` and unsigned tokens are rejected. Verification checks the exact configured issuer, audience (default `authenticated`), expiration, `nbf` when present, `iat`, a UUID subject, `role: authenticated`, absence of anonymous or service-role identities, `session_id` format when present, and a bounded token size with 30 seconds of clock skew. Logout revokes refresh capability; an already issued access token stays cryptographically valid until it expires unless a separate revocation check is added in a later approved phase.
 
+### 9.4 Project API errors (contract 3.0.0)
+
+Project operations use the §9 envelope for all handled failures. `POST` and `PATCH` enforce a single `Content-Type: application/json` header with optional `charset=utf-8` for nonempty bodies; a missing, duplicate or unsupported media type returns 415 `UNSUPPORTED_MEDIA_TYPE`, and an empty body returns 400 `INVALID_REQUEST`. Any unmatched path under `/projects` (for example `/projects/` or `/projects/{projectId}/extra`) returns 404 `NOT_FOUND` with the canonical envelope and `Contract-Version: 3.0.0`; unrelated paths keep the framework default 404 response. Project errors use only the codes `UNAUTHENTICATED`, `INVALID_REQUEST`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` and `INTERNAL_ERROR`, with no `details` field and no reflected input.
+
+---
+
 ## 10. Contract Versioning
-The specification advances to 2.3.0 for the independent authenticated identity operation. FastAPI liveness remains 2.1.0, the frontend connection snapshot remains 2.2.0 and RenderManifest remains 2.0.0. `GET /auth/me` requires and echoes Contract-Version 2.3.0 after authentication. Except for §§9.1–9.3, require Contract-Version: 2.0.0 on API requests and echo on responses. Reject unsupported versions with 400 INVALID_REQUEST after authentication. This preimplementation major changes shared file references, identities, masks, errors and operation lists. All envelopes evolve together. Never pass private paths or raw exception text in error details.
+Each contract keeps an independent version in the table below. The Project contract advances to 3.0.0 for the Phase 03B.2 contract alignment: removal of the unimplemented `clientName` and `tags` request fields is a MAJOR Project change (ADR-021). `GET /auth/me` remains 2.3.0, `GET /health` remains 2.1.0, the frontend connection snapshot remains 2.2.0 and RenderManifest remains 2.0.0. Protected project operations require and echo Contract-Version 3.0.0 after authentication. Operations without an approved amendment keep the preimplementation 2.0.0 baseline. Reject unsupported versions with 400 INVALID_REQUEST after authentication. Never pass private paths or raw exception text in error details.
 
 | Contract | Version | Breaking Change Policy |
 |----------|---------|------------------------|
 | AuthMeResponse (`GET /auth/me`) | 2.3.0 | Additive independent authenticated operation. |
 | ConnectionSnapshot | 2.2.0 | Additive frontend-only operation. |
 | Health | 2.1.0 | New standalone operation. Version paired request and response together. |
-| Project | 2.0.0 | MAJOR: field removal, type change |
+| Project | 3.0.0 | MAJOR: request field removal (Phase 03B.2); MINOR: optional fields only |
 | Room | 2.0.0 | MAJOR: field removal, type change |
 | CatalogueItem | 2.0.0 | MAJOR: field removal, type change; MINOR: new optional fields |
 | Variant | 2.0.0 | MAJOR: renderSpec structure change |
