@@ -86,7 +86,7 @@ Text pairings in use meet WCAG AA contrast (4.5:1 for normal text). Primary acti
 - **Hover and navigation:** workflow cards and mood photographs lift by a few pixels with spring easing. Photographs zoom slowly inside their frames. Buttons lift 1px with a soft shadow, header links extend their underline offset, the brand seal tilts slightly, and text links move their arrow.
 - **Reduced motion:** `MotionConfig reducedMotion="user"` disables transform and layout animations when the user requests reduced motion. The parallax value is also set to zero in code, and a `prefers-reduced-motion: reduce` CSS rule forces all animated landing elements to full opacity with no transform. Transitions and the loading shimmer collapse to near-zero duration; smooth scrolling becomes auto. Hover transforms remain available for users without that preference.
 - **Restraint:** no scroll hijacking, pinned sections, autoplaying carousels, parallax on text, continuous loops or layout-shifting motion. Motion only changes opacity and transforms so it does not trigger layout shifts.
-- **Layout stability:** the mobile header uses fixed grid rows for the stage, sign-in link and connection label so a change from “Checking connection…” to the longer unavailable message cannot reflow the header or shift the page.
+- **Layout stability:** below the laptop breakpoint (1024 px), the header uses fixed grid rows for the stage, sign-in link and connection label so a change from “Checking connection…” to the longer unavailable message cannot reflow the header or shift the page, including tablet widths with wider platform fonts.
 
 ## 9. Accessibility
 

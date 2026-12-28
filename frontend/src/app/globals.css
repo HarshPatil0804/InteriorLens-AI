@@ -221,10 +221,12 @@ header {
   text-underline-offset: 0.32em;
 }
 
-@media (width < theme(--breakpoint-tablet)) {
-  /* Keep the stage, sign-in link and connection on fixed rows so a change
-     from "Checking connection…" to the longer unavailable label cannot
-     reflow the header or shift the page. */
+@media (width < theme(--breakpoint-laptop)) {
+  /* Keep the stage, sign-in link and connection on fixed rows below the
+     laptop breakpoint so a change from "Checking connection…" to the longer
+     unavailable label cannot reflow the header or shift the page. Wider
+     platform fonts on Linux make the long tablet label wrap in a single
+     flex row. */
   .header-status {
     display: grid;
     grid-template-columns: 1fr auto;
