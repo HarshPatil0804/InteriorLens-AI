@@ -54,10 +54,12 @@ function fill(label: string, value: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   setupAuth();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 303 })));
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("SignInForm", () => {
@@ -331,8 +333,21 @@ describe("ResetPasswordForm", () => {
     await screen.findByRole("heading", { name: "Password updated" });
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "new-long-password" });
     await waitFor(() => expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" }));
+    expect(fetch).toHaveBeenCalledWith("/auth/signout", { method: "POST", credentials: "same-origin" });
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/sign-in");
     expect(document.body.textContent).not.toContain("new-long-password");
+  });
+
+  test("still shows success when clearing the recovery marker fails, with the session already ended", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network-private-detail")));
+    const auth = setupAuth({ updateUser: vi.fn().mockResolvedValue({ error: null }) });
+    render(<ResetPasswordForm config={CONFIG} />);
+    fill("New password", "new-long-password");
+    fill("Confirm new password", "new-long-password");
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    await screen.findByRole("heading", { name: "Password updated" });
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(document.body.textContent).not.toContain("network-private-detail");
   });
 
   test("shows loading and maps same-password errors safely", async () => {

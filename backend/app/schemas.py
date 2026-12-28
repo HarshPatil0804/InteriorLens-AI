@@ -48,3 +48,79 @@ class AuthErrorDetail(BaseModel):
 class AuthErrorResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     error: AuthErrorDetail
+
+
+class ResourceErrorDetail(BaseModel):
+    """Error detail for the Phase 03B.2 project operations (contract 3.0.0)."""
+
+    model_config = ConfigDict(extra="forbid")
+    code: Literal[
+        "UNAUTHENTICATED", "INVALID_REQUEST", "NOT_FOUND", "METHOD_NOT_ALLOWED",
+        "UNSUPPORTED_MEDIA_TYPE", "INTERNAL_ERROR",
+    ]
+    message: str
+    correlationId: str = Field(default_factory=lambda: uuid4().hex)
+    recoverable: bool
+
+
+class ResourceErrorResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    error: ResourceErrorDetail
+
+
+class ProjectMetadataResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    roomCount: int = Field(ge=0)
+    variantCount: int = Field(ge=0)
+    tags: list[str]
+
+
+class ProjectResponse(BaseModel):
+    """Project contract shape from DATA_CONTRACTS.md section 3.1.
+
+    Optional clientName and thumbnailRef are not implemented in Phase 03B.2.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    name: str
+    description: str | None = None
+    createdAt: str
+    updatedAt: str
+    createdBy: str
+    status: Literal["active", "archived", "deleted"]
+    metadata: ProjectMetadataResponse
+
+
+class ProjectRoomSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    name: str
+    status: Literal["ready", "processing", "failed"]
+
+
+class ProjectVariantSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    name: str
+    status: Literal["draft", "rendering", "ready", "failed"]
+
+
+class CreateProjectResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project: ProjectResponse
+
+
+class ListProjectsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    projects: list[ProjectResponse]
+    total: int = Field(ge=0)
+    page: int = Field(ge=1)
+    pageSize: int = Field(ge=1, le=100)
+
+
+class GetProjectResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project: ProjectResponse
+    rooms: list[ProjectRoomSummary]
+    variants: list[ProjectVariantSummary]

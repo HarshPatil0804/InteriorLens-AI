@@ -1,11 +1,18 @@
 """Public liveness probe. No readiness checks."""
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.responses import PlainTextResponse
 
 from .auth_api import method_not_allowed as auth_method_not_allowed
+from .projects_api import (
+    is_project_path,
+    method_not_allowed as project_method_not_allowed,
+    project_allowed_methods,
+    project_not_found,
+)
 from .schemas import ApiError, HealthResponse, ProbeError
 
 VERSION = "2.1.0"
@@ -29,7 +36,23 @@ async def method_error(request: Request, exc: HTTPException) -> Response:
         return failure(405)
     if request.url.path == "/auth/me":
         return auth_method_not_allowed()
+    allowed = project_allowed_methods(request.url.path)
+    if allowed is not None:
+        return project_method_not_allowed(allowed)
     return PlainTextResponse("Method not allowed", 405, headers=exc.headers)
+
+
+async def not_found_error(request: Request, exc: HTTPException) -> Response:
+    if is_project_path(request.url.path):
+        return project_not_found()
+    return await http_exception_handler(request, exc)
+
+
+async def project_path_middleware(request: Request, call_next):
+    """Return the canonical 404 for unsupported paths under /projects before routing redirects."""
+    if is_project_path(request.url.path) and project_allowed_methods(request.url.path) is None:
+        return project_not_found()
+    return await call_next(request)
 
 
 def liveness() -> HealthResponse:

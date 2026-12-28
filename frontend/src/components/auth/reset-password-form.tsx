@@ -43,6 +43,12 @@ export function ResetPasswordForm({ config }: { config: SupabaseConfig }) {
       setConfirmation("");
       // End the recovery session so the new password must be used to sign in.
       await client.auth.signOut({ scope: "local" }).catch(() => undefined);
+      // Clear the HttpOnly recovery marker and any remaining auth cookies on the server.
+      try {
+        await fetch("/auth/signout", { method: "POST", credentials: "same-origin" });
+      } catch {
+        // The recovery marker expires within one hour and no auth session remains.
+      }
       setDone(true);
     } catch {
       setError(authErrorMessage(null, "password-update"));
