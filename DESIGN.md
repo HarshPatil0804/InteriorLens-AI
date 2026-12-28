@@ -1,6 +1,6 @@
 # InteriorLens AI — Design Direction
 
-**Status:** Phase 03C design foundation, 28 December 2026
+**Status:** Phase 03C design foundation with Phase 03C.1 landing motion, 28 December 2026
 **Scope:** Public landing page, authentication screens and the authenticated project studio.
 
 ## 1. Concept
@@ -79,9 +79,14 @@ Text pairings in use meet WCAG AA contrast (4.5:1 for normal text). Primary acti
 
 ## 8. Motion
 
-- Motion is subtle: 180ms colour and border transitions on controls, 200ms lift on project cards, gentle loading shimmer.
-- No autoplaying carousels, parallax or scroll-jacking.
-- All motion is disabled under `prefers-reduced-motion: reduce`; smooth scrolling also falls back to auto.
+- **Library:** Motion for React (`motion` 15.0.3, MIT, free and local). The landing page imports from `motion/react`. No paid Motion+ features, external animation service or remote assets are used.
+- **Hero reveal:** the living-room photograph starts slightly enlarged and fades into its frame; the eyebrow, heading, lede, calls to action and notes rise in a short stagger.
+- **Scroll-linked parallax:** the hero photograph sits on a slightly oversized layer inside its overflow-hidden frame and moves ±3% as the hero passes the viewport. The frame, caption and surrounding layout do not move.
+- **Scroll-triggered reveals:** the workflow heading, the three category cards (Projects, Rooms, Materials) and the visual-direction copy and photographs reveal once with a small rise and soft scale when they enter the viewport.
+- **Hover and navigation:** workflow cards and mood photographs lift by a few pixels with spring easing. Photographs zoom slowly inside their frames. Buttons lift 1px with a soft shadow, header links extend their underline offset, the brand seal tilts slightly, and text links move their arrow.
+- **Reduced motion:** `MotionConfig reducedMotion="user"` disables transform and layout animations when the user requests reduced motion. The parallax value is also set to zero in code, and a `prefers-reduced-motion: reduce` CSS rule forces all animated landing elements to full opacity with no transform. Transitions and the loading shimmer collapse to near-zero duration; smooth scrolling becomes auto. Hover transforms remain available for users without that preference.
+- **Restraint:** no scroll hijacking, pinned sections, autoplaying carousels, parallax on text, continuous loops or layout-shifting motion. Motion only changes opacity and transforms so it does not trigger layout shifts.
+- **Layout stability:** the mobile header uses fixed grid rows for the stage, sign-in link and connection label so a change from “Checking connection…” to the longer unavailable message cannot reflow the header or shift the page.
 
 ## 9. Accessibility
 

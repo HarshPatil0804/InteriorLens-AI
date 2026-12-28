@@ -85,6 +85,8 @@ generated/
 !/frontend/public/images/room-dining.jpg
 !/frontend/public/images/room-study.jpg
 !/docs/screenshots/phase-03c/*.png
+!/docs/screenshots/phase-03c.1/*.png
+!/docs/screenshots/phase-03c.1/*.webm
 # Temporary and IDE files
 .cache/
 tmp/

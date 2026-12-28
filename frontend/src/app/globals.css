@@ -130,6 +130,11 @@ header {
   font-family: var(--font-display);
   font-size: 0.95rem;
   letter-spacing: 0.02em;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brand:hover .brand-mark {
+  transform: scale(1.05) rotate(-2deg);
 }
 
 .name {
@@ -208,10 +213,44 @@ header {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.18em;
+  transition: color 0.18s ease, text-underline-offset 0.22s ease;
 }
 
 .header-link:hover {
   color: var(--color-ink);
+  text-underline-offset: 0.32em;
+}
+
+@media (width < theme(--breakpoint-tablet)) {
+  /* Keep the stage, sign-in link and connection on fixed rows so a change
+     from "Checking connection…" to the longer unavailable label cannot
+     reflow the header or shift the page. */
+  .header-status {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    width: 100%;
+    align-items: center;
+    justify-content: stretch;
+    gap: 0.35rem 1rem;
+  }
+
+  .header-status .stage {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .header-status .header-link {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .header-status .connection {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
 }
 
 .skip {
@@ -261,7 +300,17 @@ header {
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, box-shadow 0.22s ease;
+}
+
+.button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -16px rgba(43, 38, 34, 0.55);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: none;
 }
 
 .button-primary {
@@ -340,6 +389,17 @@ header {
 .text-button:hover,
 .text-link:hover {
   color: var(--color-ink);
+}
+
+.text-link::after {
+  content: "→";
+  display: inline-block;
+  margin-left: 0.35rem;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.text-link:hover::after {
+  transform: translateX(3px);
 }
 
 .field {
@@ -492,8 +552,27 @@ header {
   background: var(--color-beige);
 }
 
+.hero-parallax {
+  position: absolute;
+  inset: -7% 0;
+}
+
+.hero-reveal-media {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-reveal-media img {
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-visual:hover .hero-reveal-media img {
+  transform: scale(1.04);
+}
+
 .hero-visual figcaption {
   position: absolute;
+  z-index: 1;
   inset: auto 0 0 0;
   display: grid;
   gap: 0.2rem;
@@ -549,6 +628,12 @@ header {
   border: 1px solid var(--color-line);
   border-radius: 1.15rem;
   box-shadow: var(--shadow-soft);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.workflow-card:hover {
+  border-color: #c7b59c;
+  box-shadow: var(--shadow-lift);
 }
 
 .workflow-card-live {
@@ -626,6 +711,14 @@ header {
 
 .mood-grid figure:first-child {
   aspect-ratio: 4 / 4.4;
+}
+
+.mood-grid figure img {
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mood-grid figure:hover img {
+  transform: scale(1.045);
 }
 
 .mood-grid figcaption {
@@ -1516,10 +1609,45 @@ header {
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .button,
-  .project-card,
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .hero-copy,
+  .hero-copy > *,
+  .hero-visual,
+  .hero-parallax,
+  .hero-reveal-media,
+  .hero-visual figcaption,
+  .workflow,
+  .workflow-grid,
+  .section-heading,
+  .workflow-card,
+  .mood,
+  .mood-grid,
+  .mood-copy,
+  .mood-grid figure {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .button:hover:not(:disabled),
+  .button:active:not(:disabled),
+  .brand:hover .brand-mark,
+  .workflow-card:hover,
+  .mood-grid figure:hover,
+  .text-link::after,
+  .hero-visual:hover .hero-reveal-media img,
+  .mood-grid figure:hover img {
+    transform: none !important;
+  }
+
   .loading-line {
-    transition: none;
-    animation: none;
+    animation: none !important;
   }
 }
