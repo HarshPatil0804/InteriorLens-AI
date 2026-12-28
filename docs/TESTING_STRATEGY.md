@@ -158,7 +158,8 @@ All nine live checks passed (owner-reported, sanitized check names only; no cred
 8. `user A deletes the project and access is revoked` — PASS.
 9. `anonymous project writes are rejected` — PASS.
 
-- **Final automated results before acceptance (Windows, 28 December 2026):** Backend pytest `314 passed, 1 skipped` (Windows symlink privilege); `pip check` passed. Frontend code was not changed during the remediation. The pull request CI runs the Windows and Linux backend gates, Windows and Linux frontend and Playwright gates, and the OSV scan; their results are recorded after the pull request runs.
+- **Final automated results before acceptance (Windows, 28 December 2026):** Backend pytest `314 passed, 1 skipped` (Windows symlink privilege); `pip check` passed. Frontend code was not changed during the remediation.
+- **Pull request CI results (GitHub Actions, 28 December 2026, PR #2):** `Backend quality gates (Windows)` — PASS; `Backend quality gates (Linux)` — PASS; `Frontend quality gates (Windows)` — PASS; `Frontend quality gates (Linux)` — PASS; `OSV dependency scan` — PASS. All five required checks passed on the pull request head.
 - **Process cleanup:** The disposable backend on `127.0.0.1:8001` was identified by its listening process and command line, then stopped. The primary backend on `127.0.0.1:8000` and frontend on `127.0.0.1:3000` were kept running.
 - **Remaining work:** Merge requires separate owner approval after PR review and required CI checks. Phase 03C must not start until the PR is reviewed and accepted. PB-13 remains OPEN; room upload, `clientName`/`tags` storage and production deployment remain unapproved.
 
