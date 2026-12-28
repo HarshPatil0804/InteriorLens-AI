@@ -243,7 +243,7 @@ test("authentication pages stay usable at 360, 390, 768, 1024 and 1440 widths", 
   }
 });
 
-test("callback rejects unsafe inputs and invalid session cookie shows expired state", async ({ page, context, request, baseURL }) => {
+test("callback rejects unsafe inputs and invalid session cookie shows expired state", async ({ page, context, baseURL }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/auth/callback?next=https://evil.invalid/steal");
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:3000\/auth\/error\?reason=link-invalid$/);
@@ -288,15 +288,15 @@ test("callback rejects unsafe inputs and invalid session cookie shows expired st
   await expect(page.locator('main [role="alert"]')).toContainText("Your session has expired");
   await expect(page.getByLabel("Email")).toBeVisible();
 
-  const noOrigin = await request.post("/auth/signout", { maxRedirects: 0 });
+  const noOrigin = await context.request.post("/auth/signout", { maxRedirects: 0 });
   expect(noOrigin.status()).toBe(403);
   expect(noOrigin.headers()["cache-control"]).toContain("no-store");
-  const crossOrigin = await request.post("/auth/signout", {
+  const crossOrigin = await context.request.post("/auth/signout", {
     headers: { origin: "https://evil.invalid" },
     maxRedirects: 0,
   });
   expect(crossOrigin.status()).toBe(403);
-  const sameOrigin = await request.fetch("/auth/signout", {
+  const sameOrigin = await context.request.fetch("/auth/signout", {
     method: "POST",
     headers: { origin: baseURL! },
     maxRedirects: 0,
@@ -305,4 +305,8 @@ test("callback rejects unsafe inputs and invalid session cookie shows expired st
   expect(sameOrigin.headers()["location"]).toBe("/sign-in?reason=signed-out");
   expect(sameOrigin.headers()["location"]).not.toContain("localhost");
   expect(sameOrigin.headers()["cache-control"]).toContain("no-store");
+  const afterSignout = await context.cookies();
+  expect(afterSignout.filter((cookie) => cookie.name === "il-recovery")).toEqual([]);
+  expect(afterSignout.filter((cookie) => cookie.name === "il-confirm-csrf")).toEqual([]);
+  expect(afterSignout.filter((cookie) => cookie.name.startsWith("sb-"))).toEqual([]);
 });
