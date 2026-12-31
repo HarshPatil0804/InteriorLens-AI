@@ -112,8 +112,8 @@ All contracts defined in `docs/DATA_CONTRACTS.md`. Key endpoints:
 | Domain | Endpoints |
 |--------|-----------|
 | **Authentication** | `GET /auth/me` (Phase 03B.1, contract 2.3.0) |
-| **Projects** | `POST /projects`, `GET /projects`, `GET /projects/{projectId}`, `PATCH /projects/{projectId}`, `DELETE /projects/{projectId}` (Phase 03B.2, contract 3.0.0; room summaries only, no frontend UI yet) |
-| **Rooms** | `POST /projects/{projectId}/rooms`, `GET /projects/{projectId}/rooms/{roomId}`, `GET /projects/{projectId}/rooms/{roomId}/masks` (not implemented; upload needs approved decoder limits and masks belong to later phases) |
+| **Projects** | `POST /projects`, `GET /projects`, `GET /projects/{projectId}`, `PATCH /projects/{projectId}`, `DELETE /projects/{projectId}` (Phase 03B.2, contract 3.0.0; Phase 03C frontend, room summaries only) |
+| **Rooms** | `POST /projects/{projectId}/rooms` and `GET /projects/{projectId}/rooms/{roomId}/preview` (Phase 03D multipart photograph upload and authenticated working-JPEG preview, Room contract 2.2.0; upload also accepts legacy 2.1.0; local/controlled testing pending PB-13). `GET /projects/{projectId}/rooms/{roomId}` and `GET /projects/{projectId}/rooms/{roomId}/masks` remain unimplemented and belong to later phases. |
 | **Catalogue** | `GET /catalogue/search`, `GET /catalogue/{brand_id}/{product_id}`, `POST /catalogue` (admin) |
 | **Rendering** | `POST /projects/{projectId}/variants`, `POST /projects/{projectId}/variants/{variantId}/render`, `GET /render/jobs/{jobId}` |
 
