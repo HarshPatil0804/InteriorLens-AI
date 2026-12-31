@@ -1,0 +1,10 @@
+# OSV-Scanner project policy (default config filename and schema for v2.8.1).
+# CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) affects Pillow 13.0.0 only when the
+# application calls ImageMath integer divide or modulo on crafted mode-I TIFF
+# pixels. InteriorLens AI does not import ImageMath and rejects TIFF before
+# decoding. No fixed Pillow release existed on 29 December 2026. Recheck when a
+# patched release is published.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+effectiveUntil = 2027-03-31
+reason = "Not reachable: no ImageMath use and TIFF is rejected before decoding; no fixed release exists."

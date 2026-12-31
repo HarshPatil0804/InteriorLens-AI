@@ -1,6 +1,6 @@
 # Phase 03D preparation — ADR-014 resolution and secure room photograph uploads
 
-**Status:** planning only, prepared on 28 December 2026 after Phase 03C/03C.1 CI passed. No implementation is approved. ADR-014 remains PENDING. Room photograph upload remains disabled. PB-02 remains CLOSED and PB-13 remains OPEN. No dependency, contract, schema, route or UI change is made by this plan.
+**Status (29 December 2026):** this 28 December plan is preserved as the implementation brief. The owner subsequently approved revised ADR-014 limits; final verification passed and ADR-014 is ACCEPTED. Phase 03D implementation is complete for owner review on `feature/phase-03d-room-photographs` and is not committed, pushed, merged or deployed. Uploads are enabled for local development and controlled testing only while PB-13 remains OPEN. See [Phase 03D ADR-014 decoder evidence](PHASE_03D_ADR014_DECODER_EVIDENCE.md) and [Phase 03D live room upload check](PHASE_03D_LIVE_ROOM_UPLOAD_CHECK.md).
 
 This document prepares the next phase for owner review. It does not start the phase, approve hours, resolve ADR-014, add a HEIC decoder or enable any upload control.
 

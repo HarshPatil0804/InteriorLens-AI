@@ -2,9 +2,9 @@
 
 **Version**: 3.0.0
 
-**Phase**: 01 — Requirements & Architecture; Phase 03B.1 authentication extension; Phase 03B.2 project API implementation and contract alignment
+**Phase**: 01 — Requirements & Architecture; Phase 03B.1 authentication extension; Phase 03B.2 project API implementation and contract alignment; Phase 03D room photograph upload and authenticated preview
 
-**Status** — Authoritative specification with Phase 02A, 02D, 03B.1 and 03B.2 amendments. Phase 03B.2 implements the Project API at contract 3.0.0; unrelated contracts keep their own versions.
+**Status** — Authoritative specification with Phase 02A, 02D, 03B.1, 03B.2 and 03D amendments. Phase 03B.2 implements the Project API at contract 3.0.0; Phase 03D implements multipart room photograph upload at Room contract 2.2.0 with 2.1.0 upload compatibility and the authenticated preview operation; unrelated contracts keep their own versions.
 
 ---
 
@@ -234,6 +234,60 @@ interface UploadRoomResponse {
   room: Room;
   // Multipart upload is validated before acceptance. No direct storage access.
 }
+
+// Phase 03D implementation note (Room contract 2.2.0): POST /projects/{projectId}/rooms
+// accepts exactly one multipart/form-data name field (1-120 characters, not blank,
+// no control characters, UTF-8) and one file field (JPEG, PNG or WebP) with no
+// extra fields, query parameters or content. The upload is authorized against the
+// parent project before the body is read. The compressed file cap is 50,000,000
+// bytes, enforced independently from a maximum 1,048,576-byte multipart request
+// overhead; streaming bytes go to private staging and unrestricted bodies are
+// never buffered in memory. Before allocation, JPEG/PNG/WebP signature, decoder
+// format and declared media type must agree; each side must be 2-8,000 px, total
+// pixels at most 24,000,000, and estimated RGBA decoded bytes at most 96,000,000.
+// Animated/multi-frame inputs, HEIC and all other formats are rejected. A separate
+// worker runs under an OS-enforced 1,024 MiB memory ceiling with a 15-second parent
+// timeout; one decoder is active and a concurrent upload receives immediate 503
+// SERVICE_UNAVAILABLE with Retry-After: 1 (no queue). Processing requires 1,536 MiB
+// measured available system memory before staging or decoding. EXIF orientation is
+// applied once, colour is normalized to sRGB (alpha flattened on warm ivory), and
+// the immutable original is stored unchanged while the working preview is a
+// metadata-free JPEG with a 1,600 px maximum long edge. Responses return 201 with
+// the Room shape above and Contract-Version 2.2.0; errors use the section 9 envelope
+// with codes UNAUTHENTICATED, INVALID_REQUEST, NOT_FOUND, METHOD_NOT_ALLOWED,
+// UNSUPPORTED_MEDIA_TYPE, FILE_TOO_LARGE (413), UNSUPPORTED_IMAGE (415),
+// INVALID_IMAGE (400), INTERNAL_ERROR and SERVICE_UNAVAILABLE. Success, rejection,
+// timeout, crash and restart clean staging and unpublished files. PB-13 retention,
+// encryption and durable deletion remain OPEN; uploads are for local development
+// and controlled testing only. The authenticated Next.js BFF route
+// POST /api/projects/[projectId]/rooms verifies the session and same-origin request,
+// caps declared Content-Length at 51,048,576 bytes, and streams the multipart body
+// to the fixed local FastAPI origin with Contract-Version 2.2.0 without buffering.
+// Upload compatibility: the backend also accepts Contract-Version 2.1.0 on POST
+// and echoes the accepted request version, so existing 2.1.0 upload clients keep
+// working under the MINOR version rule. Preview requires exact Contract-Version 2.2.0.
+//
+// Phase 03D preview implementation note (Room contract 2.2.0):
+// GET /projects/{projectId}/rooms/{roomId}/preview returns only the sanitized
+// working JPEG for a ready room owned by the verified caller. Missing, foreign,
+// deleted and non-ready rooms return the same safe 404 NOT_FOUND envelope without
+// IDs or metadata; unauthenticated requests remain 401 UNAUTHENTICATED. Query
+// parameters and request bodies are rejected. The backend reads only the room's
+// oriented working object, rejects symlinks, traversal and replacement races,
+// verifies the stored SHA-256 and metadata-free JPEG integrity, and enforces the
+// 10,000,000-byte preview limit for new and served previews. The response is
+// image/jpeg with exact Content-Length, Cache-Control: private, no-store,
+// Pragma: no-cache, Expires: 0, Vary: Authorization and
+// X-Content-Type-Options: nosniff. The authenticated Next.js BFF route
+// GET /api/projects/[projectId]/rooms/[roomId]/preview verifies the cookie
+// session, rejects cross-site, query and body input, forwards only the verified
+// bearer token to the fixed local origin, validates the upstream headers, length
+// and JPEG bytes, and returns private, no-store image bytes with Vary: Cookie and
+// nosniff. Preview error envelopes use Cache-Control: private, no-store with the
+// same platform safety headers. Next.js data and image caching are disabled; the browser uses a native
+// <img> with no public image-optimizer cache. Next.js App Router strips the
+// Content-Length header from route-handler responses and uses chunked framing;
+// the backend still sends and the BFF validates the exact byte length.
 
 // GET /projects/{projectId}/rooms/{roomId}
 interface GetRoomResponse {
@@ -821,7 +875,7 @@ Project operations use the §9 envelope for all handled failures. `POST` and `PA
 ---
 
 ## 10. Contract Versioning
-Each contract keeps an independent version in the table below. The Project contract advances to 3.0.0 for the Phase 03B.2 contract alignment: removal of the unimplemented `clientName` and `tags` request fields is a MAJOR Project change (ADR-021). `GET /auth/me` remains 2.3.0, `GET /health` remains 2.1.0, the frontend connection snapshot remains 2.2.0 and RenderManifest remains 2.0.0. Protected project operations require and echo Contract-Version 3.0.0 after authentication. Operations without an approved amendment keep the preimplementation 2.0.0 baseline. Reject unsupported versions with 400 INVALID_REQUEST after authentication. Never pass private paths or raw exception text in error details.
+Each contract keeps an independent version in the table below. The Project contract advances to 3.0.0 for the Phase 03B.2 contract alignment: removal of the unimplemented `clientName` and `tags` request fields is a MAJOR Project change (ADR-021). Room advances to 2.2.0 for the additive preview operation (Phase 03D); existing 2.1.0 upload clients remain compatible because `POST /projects/{projectId}/rooms` accepts 2.1.0 or 2.2.0 and echoes the accepted version, while preview requires exact 2.2.0. `GET /auth/me` remains 2.3.0, `GET /health` remains 2.1.0, the frontend connection snapshot remains 2.2.0 and RenderManifest remains 2.0.0. Protected project operations require and echo Contract-Version 3.0.0 after authentication. Operations without an approved amendment keep the preimplementation 2.0.0 baseline. Reject unsupported versions with 400 INVALID_REQUEST after authentication. Never pass private paths or raw exception text in error details.
 
 | Contract | Version | Breaking Change Policy |
 |----------|---------|------------------------|
@@ -829,7 +883,7 @@ Each contract keeps an independent version in the table below. The Project contr
 | ConnectionSnapshot | 2.2.0 | Additive frontend-only operation. |
 | Health | 2.1.0 | New standalone operation. Version paired request and response together. |
 | Project | 3.0.0 | MAJOR: request field removal (Phase 03B.2); MINOR: optional fields only |
-| Room | 2.0.0 | MAJOR: field removal, type change |
+| Room | 2.2.0 | MINOR: multipart upload and authenticated preview operations (Phase 03D); upload also accepts 2.1.0; MAJOR: field removal, type change |
 | CatalogueItem | 2.0.0 | MAJOR: field removal, type change; MINOR: new optional fields |
 | Variant | 2.0.0 | MAJOR: renderSpec structure change |
 | Export | 2.0.0 | MAJOR: format change |

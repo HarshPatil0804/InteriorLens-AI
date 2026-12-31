@@ -213,5 +213,9 @@ def test_error_payload_matches_contract_shape() -> None:
 def test_application_exposes_only_approved_routes() -> None:
     app = create_app()
     paths = {getattr(route, "path", None) for route in app.routes}
-    assert paths == {"/health", "/auth/me", "/projects", "/projects/{projectId}"}
+    assert paths == {
+        "/health", "/auth/me", "/projects", "/projects/{projectId}",
+        "/projects/{projectId}/rooms",
+        "/projects/{projectId}/rooms/{roomId}/preview",
+    }
     assert app.openapi_url is None and app.docs_url is None and app.redoc_url is None

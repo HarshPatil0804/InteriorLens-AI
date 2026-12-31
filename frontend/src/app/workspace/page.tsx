@@ -37,22 +37,28 @@ export default async function WorkspacePage() {
       <Header showSignIn={false} />
       <main id="main" tabIndex={-1} className="workspace-main">
         <div className="frame workspace-frame">
-          <ProjectDashboard user={identity.user} />
-          <section className="account-card" aria-labelledby="account-title">
-            <div>
-              <p className="eyebrow">Account</p>
-              <h2 id="account-title">Signed in</h2>
-              <dl className="identity-list">
-                <div>
-                  <dt>Email</dt>
-                  <dd>{identity.user.email ?? "No email on this account"}</dd>
-                </div>
-                <div>
-                  <dt>Account ID</dt>
-                  <dd><code>{identity.user.id}</code></dd>
-                </div>
-              </dl>
-              <p className="field-hint">The application server independently verified your session. Tokens never reach this page.</p>
+          <ProjectDashboard key={identity.user.id} user={identity.user} />
+          <section className="account-card account-card-compact" aria-labelledby="account-title">
+            <div className="account-summary">
+              <div>
+                <p className="eyebrow">Account</p>
+                <h2 id="account-title">Signed in</h2>
+                <p className="account-email">{identity.user.email ?? "No email on this account"}</p>
+              </div>
+              <details className="account-details">
+                <summary>Account details</summary>
+                <dl className="identity-list">
+                  <div>
+                    <dt>Email</dt>
+                    <dd>{identity.user.email ?? "No email on this account"}</dd>
+                  </div>
+                  <div>
+                    <dt>Account ID</dt>
+                    <dd><code>{identity.user.id}</code></dd>
+                  </div>
+                </dl>
+                <p className="field-hint">Session verified by the application server. Tokens never reach this page.</p>
+              </details>
             </div>
             <form method="post" action="/auth/signout">
               <button type="submit" className="button button-secondary">Sign out</button>

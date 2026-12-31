@@ -16,6 +16,7 @@ htmlcov/
 # JS, builds and test outputs
 node_modules/
 .next/
+.next-*/
 out/
 dist/
 build/
@@ -66,6 +67,7 @@ generated/
 *.h5
 *.weights
 *.gguf
+*.cact
 *.npy
 *.npz
 # Room images default to private. Allow reviewed synthetic fixture images.
@@ -87,6 +89,7 @@ generated/
 !/docs/screenshots/phase-03c/*.png
 !/docs/screenshots/phase-03c.1/*.png
 !/docs/screenshots/phase-03c.1/*.webm
+!/docs/screenshots/phase-03d/*.png
 # Temporary and IDE files
 .cache/
 tmp/

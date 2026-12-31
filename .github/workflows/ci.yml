@@ -263,6 +263,8 @@ jobs:
             -L
             frontend/package-lock.json
             --no-resolve
+            --config
+            osv-scanner.toml
             --format
             table
 

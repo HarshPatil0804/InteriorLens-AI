@@ -68,6 +68,56 @@ class ResourceErrorResponse(BaseModel):
     error: ResourceErrorDetail
 
 
+class RoomFileRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fileId: str
+    mimeType: str
+    sizeBytes: int = Field(ge=1)
+    sha256: str
+    uploadedAt: str
+
+
+class RoomResponse(BaseModel):
+    """Implemented Room 2.1.0 upload response. Optional masks are omitted."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    projectId: str
+    name: str
+    originalImage: RoomFileRef
+    originalImageHash: str
+    sourceWidth: int = Field(gt=1, le=8_000)
+    sourceHeight: int = Field(gt=1, le=8_000)
+    orientedSha256: str
+    width: int = Field(gt=1, le=8_000)
+    height: int = Field(gt=1, le=8_000)
+    createdAt: str
+    updatedAt: str
+    status: Literal["ready", "processing", "failed"]
+
+
+class UploadRoomResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    room: RoomResponse
+
+
+class RoomErrorDetail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: Literal[
+        "UNAUTHENTICATED", "INVALID_REQUEST", "NOT_FOUND", "METHOD_NOT_ALLOWED",
+        "UNSUPPORTED_MEDIA_TYPE", "UNSUPPORTED_IMAGE", "INVALID_IMAGE",
+        "FILE_TOO_LARGE", "SERVICE_UNAVAILABLE", "INTERNAL_ERROR",
+    ]
+    message: str
+    correlationId: str = Field(default_factory=lambda: uuid4().hex)
+    recoverable: bool
+
+
+class RoomErrorResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    error: RoomErrorDetail
+
+
 class ProjectMetadataResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     roomCount: int = Field(ge=0)

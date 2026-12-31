@@ -61,4 +61,4 @@ The owner confirmed all 12 checks passed on 28 December 2026. The original draft
 - The landing screenshots and video show only public landing-page content. PNG files have no text metadata chunks. The WebM file has only creation-time and encoder tags.
 - No real emails, account IDs, tokens, credentials or other personal information were found. No committed asset needed replacement or redaction.
 
-PB-02 remains CLOSED. PB-13 remains OPEN. ADR-014 remains PENDING. Room photograph upload remains disabled until the ADR-014 decoder budgets are approved.
+**Historical Phase 03C result (28 December 2026):** PB-02 remains CLOSED; PB-13 remains OPEN. At that date ADR-014 was PENDING and room photograph upload was disabled. Phase 03D later accepted ADR-014 under revised limits and enabled controlled local upload; see [Phase 03D live room upload check](PHASE_03D_LIVE_ROOM_UPLOAD_CHECK.md).

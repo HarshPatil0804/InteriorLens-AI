@@ -123,6 +123,10 @@ def project_allowed_methods(path: str) -> str | None:
         return _ALLOWED_METHODS
     if re.fullmatch(r"/projects/[^/]+", path) is not None:
         return _ITEM_ALLOWED_METHODS
+    if re.fullmatch(r"/projects/[^/]+/rooms", path) is not None:
+        return "POST"
+    if re.fullmatch(r"/projects/[^/]+/rooms/[^/]+/preview", path) is not None:
+        return "GET"
     return None
 
 

@@ -120,7 +120,7 @@ InteriorLens AI is a catalogue-grounded interior visualization application for p
 | Req ID | Requirement | Priority |
 |--------|-------------|----------|
 | FR-PL-001 | Project creation, listing, deletion, renaming | P0 |
-| FR-PL-002 | Room photo upload (JPEG, PNG, HEIC; max 50MB); EXIF orientation handling | P0 |
+| FR-PL-002 | Room photo upload (JPEG, PNG and WebP; max 50,000,000 bytes; HEIC and animated images explicitly unsupported until a separate approved decoder decision); EXIF orientation handling | P0 |
 | FR-PL-003 | Immutable original storage; all edits reference original + mask + parameters | P0 |
 | FR-PL-004 | Variant management: create, name, duplicate, delete, compare | P1 |
 | FR-PL-005 | Export: single image (PNG, JPEG), presentation package (PDF) | P0 |

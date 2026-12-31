@@ -350,17 +350,43 @@ class PrivateStorage:
             raise InvalidStorageReferenceError("Storage object is not a regular file.")
         if result.st_size > limit:
             raise StorageLimitError("Object exceeds the configured size limit.")
-        digest = hashlib.sha256()
-        collected = bytearray()
-        with open(path, "rb") as handle:
-            while True:
-                chunk = handle.read(CHUNK_SIZE)
-                if not chunk:
-                    break
-                if len(collected) + len(chunk) > limit:
-                    raise StorageLimitError("Object exceeds the configured size limit.")
-                collected.extend(chunk)
-                digest.update(chunk)
+        # Open once, verify the opened descriptor is still the same regular file
+        # checked above, and read only from that descriptor. This closes the
+        # lstat-to-open replacement race; POSIX also refuses a final symlink.
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            fd = os.open(path, flags)
+        except FileNotFoundError as exc:
+            raise StorageObjectNotFoundError("Storage object does not exist.") from exc
+        except OSError as exc:
+            raise InvalidStorageReferenceError("Storage object cannot be opened.") from exc
+        try:
+            opened = os.fstat(fd)
+            if _is_reparse_point(opened) or not stat.S_ISREG(opened.st_mode):
+                raise InvalidStorageReferenceError("Storage object is not a regular file.")
+            if not os.path.samestat(result, opened):
+                raise InvalidStorageReferenceError("Storage object changed before read.")
+            if opened.st_size > limit:
+                raise StorageLimitError("Object exceeds the configured size limit.")
+            digest = hashlib.sha256()
+            collected = bytearray()
+            with os.fdopen(fd, "rb") as handle:
+                fd = -1
+                while True:
+                    chunk = handle.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    if len(collected) + len(chunk) > limit:
+                        raise StorageLimitError("Object exceeds the configured size limit.")
+                    collected.extend(chunk)
+                    digest.update(chunk)
+            if len(collected) != opened.st_size:
+                raise InvalidStorageReferenceError("Storage object changed during read.")
+        finally:
+            if fd >= 0:
+                os.close(fd)
         if expected is not None and digest.hexdigest() != expected:
             raise StorageIntegrityError("Stored object failed integrity verification.")
         return bytes(collected)
@@ -377,6 +403,75 @@ class PrivateStorage:
             _safe_remove(entry)
             removed += 1
         return removed
+
+    def create_staging_directory(self, project_id: str) -> tuple[str, Path]:
+        """Create one private per-upload staging directory owned by the server."""
+        project_dir = self._project_dir(project_id, create=True)
+        tmp_dir = self._ensure_dir(project_dir / "tmp")
+        token = secrets.token_hex(16)
+        staging = tmp_dir / token
+        self._ensure_dir(staging)
+        return token, staging
+
+    def remove_staging(self, project_id: str, token: str) -> None:
+        """Remove one staging directory. Unknown or unsafe names fail closed."""
+        if not isinstance(token, str) or _FILE_ID.fullmatch(token) is None:
+            raise InvalidStorageReferenceError("Invalid staging reference.")
+        project_dir = self._project_dir(project_id, create=False)
+        tmp_dir = project_dir / "tmp"
+        self._verify_chain(tmp_dir, must_exist=True)
+        target = tmp_dir / token
+        result = _lstat_or_none(target)
+        if result is None:
+            return
+        if _is_reparse_point(result):
+            raise InvalidStorageReferenceError("Staging path contains a link or reparse point.")
+        _safe_remove(target)
+
+    def cleanup_all_staging(self) -> int:
+        """Sweep abandoned staging directories for every project at startup."""
+        projects_dir = self._root / "projects"
+        result = _lstat_or_none(projects_dir)
+        if result is None:
+            return 0
+        self._verify_chain(projects_dir, must_exist=True)
+        removed = 0
+        for project_dir in projects_dir.iterdir():
+            if _PROJECT_ID.fullmatch(project_dir.name) is None or _is_reparse_point(_lstat_or_none(project_dir)):
+                continue
+            tmp_dir = project_dir / "tmp"
+            tmp_result = _lstat_or_none(tmp_dir)
+            if (
+                tmp_result is None
+                or not stat.S_ISDIR(tmp_result.st_mode)
+                or _is_reparse_point(tmp_result)
+            ):
+                continue
+            for entry in tmp_dir.iterdir():
+                if _FILE_ID.fullmatch(entry.name) is None:
+                    continue
+                _safe_remove(entry)
+                removed += 1
+        return removed
+
+    def remove_unpublished(self, project_id: str, area: StorageArea | str, file_id: str) -> None:
+        """Internal compensation for a failed upload transaction.
+
+        Only a regular unpublished object may be removed. Reject references,
+        links and reparse points. This method is never exposed through HTTP.
+        """
+        normalized = _validate_area(area)
+        fid = _validate_file_id(file_id)
+        project_dir = self._project_dir(project_id, create=False)
+        area_dir = project_dir / normalized
+        self._verify_chain(area_dir, must_exist=True)
+        path = area_dir / fid
+        result = _lstat_or_none(path)
+        if result is None:
+            return
+        if _is_reparse_point(result) or not stat.S_ISREG(result.st_mode):
+            raise InvalidStorageReferenceError("Stored object is not a regular file.")
+        os.unlink(path)
 
 
 def _chunks(source: object):
