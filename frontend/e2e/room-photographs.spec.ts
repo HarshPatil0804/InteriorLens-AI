@@ -269,6 +269,7 @@ test("room upload, rejection, preview, responsive layouts and account switching"
   const nextPort = await freePort();
   const nextOrigin = `http://127.0.0.1:${nextPort}`;
   const provider = await startFakeSupabase(() => nextOrigin);
+  mkdirSync(path.join(ROOT, "tmp"), { recursive: true });
   const workspace = mkdtempSync(path.join(ROOT, "tmp", "phase03d-browser-"));
   const databasePath = path.join(workspace, "browser.db");
   const storagePath = path.join(workspace, "storage");
