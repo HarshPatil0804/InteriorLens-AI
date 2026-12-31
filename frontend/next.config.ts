@@ -18,6 +18,7 @@ const securityHeaders = [
 ];
 
 const config: NextConfig = {
+  distDir: process.env.INTERIORLENS_NEXT_DIST_DIR || ".next",
   devIndicators: false,
   poweredByHeader: false,
   agentRules: false,

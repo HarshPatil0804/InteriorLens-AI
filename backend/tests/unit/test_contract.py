@@ -22,11 +22,30 @@ def test_schema_is_closed():
 def test_openapi():
     spec = app.openapi()
     assert spec["info"]["version"] == "3.0.0"
-    assert list(spec["paths"]) == ["/health", "/auth/me", "/projects", "/projects/{projectId}"]
+    assert list(spec["paths"]) == [
+        "/health", "/auth/me", "/projects", "/projects/{projectId}",
+        "/projects/{projectId}/rooms",
+        "/projects/{projectId}/rooms/{roomId}/preview",
+    ]
     assert list(spec["paths"]["/health"]) == ["get"]
     assert list(spec["paths"]["/auth/me"]) == ["get"]
     assert set(spec["paths"]["/projects"]) == {"get", "post"}
     assert set(spec["paths"]["/projects/{projectId}"]) == {"get", "patch", "delete"}
+    assert list(spec["paths"]["/projects/{projectId}/rooms"]) == ["post"]
+    assert list(spec["paths"]["/projects/{projectId}/rooms/{roomId}/preview"]) == ["get"]
+    room_version = next(
+        p for p in spec["paths"]["/projects/{projectId}/rooms"]["post"]["parameters"]
+        if p["name"] == "Contract-Version"
+    )
+    assert room_version["required"] is True
+    assert room_version["schema"]["enum"] == ["2.1.0", "2.2.0"]
+    preview_version = next(
+        p
+        for p in spec["paths"]["/projects/{projectId}/rooms/{roomId}/preview"]["get"]["parameters"]
+        if p["name"] == "Contract-Version"
+    )
+    assert preview_version["required"] is True
+    assert preview_version["schema"]["enum"] == ["2.2.0"]
     for operation in (
         spec["paths"]["/projects"]["post"],
         spec["paths"]["/projects"]["get"],

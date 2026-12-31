@@ -13,6 +13,14 @@ from .projects_api import (
     project_allowed_methods,
     project_not_found,
 )
+from .rooms_api import (
+    is_room_collection_path,
+    is_room_path,
+    is_room_preview_path,
+    room_method_not_allowed,
+    room_not_found,
+    room_response_version,
+)
 from .schemas import ApiError, HealthResponse, ProbeError
 
 VERSION = "2.1.0"
@@ -36,6 +44,17 @@ async def method_error(request: Request, exc: HTTPException) -> Response:
         return failure(405)
     if request.url.path == "/auth/me":
         return auth_method_not_allowed()
+    if is_room_preview_path(request.url.path):
+        return room_method_not_allowed(
+            "GET", room_response_version(request), cache_control="private, no-store"
+        )
+    if is_room_collection_path(request.url.path):
+        return room_method_not_allowed("POST", room_response_version(request))
+    if is_room_path(request.url.path):
+        return room_not_found(
+            room_response_version(request),
+            cache_control="private, no-store" if is_room_preview_path(request.url.path) else "no-store",
+        )
     allowed = project_allowed_methods(request.url.path)
     if allowed is not None:
         return project_method_not_allowed(allowed)
@@ -43,6 +62,11 @@ async def method_error(request: Request, exc: HTTPException) -> Response:
 
 
 async def not_found_error(request: Request, exc: HTTPException) -> Response:
+    if is_room_path(request.url.path):
+        return room_not_found(
+            room_response_version(request),
+            cache_control="private, no-store" if is_room_preview_path(request.url.path) else "no-store",
+        )
     if is_project_path(request.url.path):
         return project_not_found()
     return await http_exception_handler(request, exc)
@@ -51,6 +75,11 @@ async def not_found_error(request: Request, exc: HTTPException) -> Response:
 async def project_path_middleware(request: Request, call_next):
     """Return the canonical 404 for unsupported paths under /projects before routing redirects."""
     if is_project_path(request.url.path) and project_allowed_methods(request.url.path) is None:
+        if is_room_path(request.url.path):
+            return room_not_found(
+                room_response_version(request),
+                cache_control="private, no-store" if is_room_preview_path(request.url.path) else "no-store",
+            )
         return project_not_found()
     return await call_next(request)
 

@@ -16,6 +16,41 @@ const project = {
   metadata: { roomCount: 1, variantCount: 0, tags: [] },
 };
 const emptyDetail = { project, rooms: [], variants: [] };
+const uploadedRoom = {
+  id: ROOM_ID,
+  projectId: PROJECT_ID,
+  name: "Reading corner",
+  originalImage: {
+    fileId: "c".repeat(32),
+    mimeType: "image/jpeg",
+    sizeBytes: 3,
+    sha256: "a".repeat(64),
+    uploadedAt: "2026-12-29T09:00:00.000Z",
+  },
+  originalImageHash: "a".repeat(64),
+  sourceWidth: 600,
+  sourceHeight: 400,
+  orientedSha256: "b".repeat(64),
+  width: 400,
+  height: 600,
+  createdAt: "2026-12-29T09:00:00.000Z",
+  updatedAt: "2026-12-29T09:00:00.000Z",
+  status: "ready",
+};
+
+function requestBody(init?: RequestInit): unknown {
+  if (!init?.body) return null;
+  if (typeof FormData !== "undefined" && init.body instanceof FormData) {
+    const formData: Record<string, unknown> = {};
+    for (const [key, value] of init.body.entries()) {
+      formData[key] = typeof value === "string"
+        ? value
+        : { name: value.name, type: value.type, size: value.size };
+    }
+    return { formData };
+  }
+  return JSON.parse(String(init.body));
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -32,7 +67,7 @@ function mockFetch(handler: (call: Call) => Response | Promise<Response>) {
     const call: Call = {
       url: String(input),
       method: init?.method ?? "GET",
-      body: init?.body ? JSON.parse(String(init.body)) : null,
+      body: requestBody(init),
       headers: { ...(init?.headers as Record<string, string> | undefined) },
     };
     calls.push(call);
@@ -97,8 +132,9 @@ describe("ProjectDashboard", () => {
     expect(await screen.findByText("Project created.")).toBeTruthy();
     expect(await screen.findByRole("heading", { level: 2, name: "Living room refresh" })).toBeTruthy();
     expect(screen.getByText("No rooms yet.")).toBeTruthy();
-    expect(screen.getByText(/Room photograph upload is not enabled yet/)).toBeTruthy();
-    expect(screen.queryByLabelText(/upload/i)).toBeNull();
+    expect(screen.getByRole("heading", { level: 4, name: "Add a room photograph" })).toBeTruthy();
+    expect(screen.getByLabelText("Photograph")).toBeTruthy();
+    expect(screen.getByLabelText("Room name")).toBeTruthy();
     expect(calls.some((call) => call.method === "POST" && call.url === "/api/projects" &&
       JSON.stringify(call.body) === JSON.stringify({ name: "Living room refresh", description: "Warm neutrals and walnut." }))).toBe(true);
   });
@@ -130,8 +166,8 @@ describe("ProjectDashboard", () => {
     render(<ProjectDashboard user={USER} />);
     await screen.findByRole("heading", { level: 3, name: "Living room refresh" });
     fireEvent.click(screen.getByRole("button", { name: "Open project Living room refresh" }));
-    expect(await screen.findByText("Main living room")).toBeTruthy();
-    expect(screen.getByText("processing")).toBeTruthy();
+    expect((await screen.findAllByText("Main living room")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("processing").length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Renamed studio" } });
     fireEvent.change(screen.getByLabelText("Project status"), { target: { value: "archived" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -176,6 +212,274 @@ describe("ProjectDashboard", () => {
     render(<ProjectDashboard user={USER} />);
     expect(await screen.findByText(/Your session has expired/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe("/sign-in?next=%2Fworkspace&reason=session-expired");
+  });
+
+  test("uploads a room photograph through the BFF, shows progress and appends the ready room", async () => {
+    let uploaded = false;
+    let resolveUpload: ((response: Response) => void) | null = null;
+    const { calls } = mockFetch((call) => {
+      if (call.method === "GET" && call.url.startsWith("/api/projects?")) {
+        return json({
+          projects: [{ ...project, metadata: { ...project.metadata, roomCount: uploaded ? 2 : 1 } }],
+          total: 1,
+          page: 1,
+          pageSize: 12,
+        });
+      }
+      if (call.method === "GET" && call.url === `/api/projects/${PROJECT_ID}`) return json(emptyDetail);
+      if (call.method === "POST" && call.url === `/api/projects/${PROJECT_ID}/rooms`) {
+        uploaded = true;
+        return new Promise<Response>((resolve) => { resolveUpload = resolve; });
+      }
+      return json({}, 404);
+    });
+    render(<ProjectDashboard user={USER} />);
+    await screen.findByRole("heading", { level: 3, name: "Living room refresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project Living room refresh" }));
+    await screen.findByRole("heading", { level: 2, name: "Living room refresh" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    expect(screen.getByRole("alert").textContent).toContain("Enter a room name.");
+    fireEvent.change(screen.getByLabelText("Room name"), { target: { value: "Reading corner" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    expect(screen.getByRole("alert").textContent).toContain("Choose a photograph to upload.");
+
+    const file = new File([new Uint8Array([1, 2, 3])], "room.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Photograph"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    expect(await screen.findByRole("button", { name: "Uploading photograph…" })).toBeTruthy();
+    expect((screen.getByLabelText("Photograph") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Room name") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("Uploading and processing photograph.")).toBeTruthy();
+
+    await act(async () => {
+      resolveUpload!(json({ room: uploadedRoom }, 201));
+    });
+    expect(await screen.findByText("Room added from photograph.")).toBeTruthy();
+    expect(screen.getAllByText("Reading corner").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("ready").length).toBeGreaterThan(0);
+    const previews = screen.getAllByAltText("Reading corner room photograph");
+    expect(previews).toHaveLength(2);
+    for (const preview of previews) {
+      expect(preview.getAttribute("src")).toBe(`/api/projects/${PROJECT_ID}/rooms/${ROOM_ID}/preview`);
+      expect(preview.getAttribute("src")).not.toContain("_next/image");
+    }
+    expect(document.querySelector(".room-detail img")?.getAttribute("src")).toBe(
+      `/api/projects/${PROJECT_ID}/rooms/${ROOM_ID}/preview`,
+    );
+    await waitFor(() => expect(screen.getByText("2 rooms")).toBeTruthy());
+    expect((screen.getByLabelText("Room name") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Photograph") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    const post = calls.find((call) => call.method === "POST" && call.url === `/api/projects/${PROJECT_ID}/rooms`);
+    expect(post?.headers).toEqual({ Accept: "application/json" });
+    expect(post?.body).toEqual({
+      formData: { name: "Reading corner", file: { name: "room.jpg", type: "image/jpeg", size: 3 } },
+    });
+    expect(JSON.stringify(calls)).not.toContain("header.payload.signature");
+  });
+
+  test("validates photograph type, empty file and size before upload", async () => {
+    const { calls } = mockFetch((call) => {
+      if (call.method === "GET" && call.url.startsWith("/api/projects?")) {
+        return json({ projects: [project], total: 1, page: 1, pageSize: 12 });
+      }
+      if (call.method === "GET" && call.url === `/api/projects/${PROJECT_ID}`) return json(emptyDetail);
+      return json({}, 404);
+    });
+    render(<ProjectDashboard user={USER} />);
+    await screen.findByRole("heading", { level: 3, name: "Living room refresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project Living room refresh" }));
+    await screen.findByRole("heading", { level: 2, name: "Living room refresh" });
+    fireEvent.change(screen.getByLabelText("Room name"), { target: { value: "Reading corner" } });
+
+    const fileInput = screen.getByLabelText("Photograph");
+    fireEvent.change(fileInput, { target: { files: [new File(["heic"], "room.heic", { type: "image/heic" })] } });
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    expect(screen.getByRole("alert").textContent).toContain("Choose a JPEG, PNG or WebP image");
+
+    fireEvent.change(fileInput, { target: { files: [new File([], "empty.jpg", { type: "image/jpeg" })] } });
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    expect(screen.getByRole("alert").textContent).toContain("The selected file is empty.");
+
+    fireEvent.change(fileInput, {
+      target: { files: [{ name: "huge.jpg", type: "image/jpeg", size: 50_000_001 }] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    expect(screen.getByRole("alert").textContent).toContain("Choose a photograph that is 50 MB or smaller.");
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    expect(screen.getByText("No rooms yet.")).toBeTruthy();
+  });
+
+  test("shows server, busy and session-expired upload errors without adding a room", async () => {
+    let responseMode: "busy" | "large" | "expired" = "busy";
+    mockFetch((call) => {
+      if (call.method === "GET" && call.url.startsWith("/api/projects?")) {
+        return json({ projects: [project], total: 1, page: 1, pageSize: 12 });
+      }
+      if (call.method === "GET" && call.url === `/api/projects/${PROJECT_ID}`) return json(emptyDetail);
+      if (call.method === "POST" && call.url === `/api/projects/${PROJECT_ID}/rooms`) {
+        if (responseMode === "busy") {
+          return json({
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "A photograph is already being processed. Try again shortly.",
+              correlationId: "c",
+              recoverable: true,
+            },
+          }, 503);
+        }
+        if (responseMode === "large") {
+          return json({
+            error: {
+              code: "FILE_TOO_LARGE",
+              message: "The photograph is larger than the 50 MB limit.",
+              correlationId: "c",
+              recoverable: true,
+            },
+          }, 413);
+        }
+        return json({
+          error: { code: "UNAUTHENTICATED", message: "Sign in required.", correlationId: "c", recoverable: true },
+        }, 401);
+      }
+      return json({}, 404);
+    });
+    render(<ProjectDashboard user={USER} />);
+    await screen.findByRole("heading", { level: 3, name: "Living room refresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project Living room refresh" }));
+    await screen.findByRole("heading", { level: 2, name: "Living room refresh" });
+    fireEvent.change(screen.getByLabelText("Room name"), { target: { value: "Reading corner" } });
+    const file = new File([new Uint8Array([1, 2, 3])], "room.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Photograph"), { target: { files: [file] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("A photograph is already being processed. Try again shortly.");
+    expect((screen.getByLabelText("Photograph") as HTMLInputElement).disabled).toBe(false);
+
+    responseMode = "large";
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("The photograph is larger than the 50 MB limit."));
+
+    responseMode = "expired";
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Your session has expired. Sign in again to upload a photograph."));
+    expect(screen.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe(
+      "/sign-in?next=%2Fworkspace&reason=session-expired",
+    );
+    expect(screen.getByText("No rooms yet.")).toBeTruthy();
+    expect(screen.queryByText("Room added from photograph.")).toBeNull();
+  });
+
+  test("shows room card and larger detail previews with loading, loaded and error states", async () => {
+    mockFetch((call) => {
+      if (call.method === "GET" && call.url.startsWith("/api/projects?")) {
+        return json({ projects: [{ ...project, metadata: { ...project.metadata, roomCount: 1 } }], total: 1, page: 1, pageSize: 12 });
+      }
+      if (call.method === "GET" && call.url === `/api/projects/${PROJECT_ID}`) {
+        return json({ project: { ...project, metadata: { ...project.metadata, roomCount: 1 } }, rooms: [{ id: ROOM_ID, name: "Reading corner", status: "ready" }], variants: [] });
+      }
+      return json({}, 404);
+    });
+    render(<ProjectDashboard user={USER} />);
+    await screen.findByRole("heading", { level: 3, name: "Living room refresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project Living room refresh" }));
+    const previews = await screen.findAllByAltText("Reading corner room photograph");
+    expect(previews).toHaveLength(2);
+    expect(screen.getAllByText("Loading photograph…")).toHaveLength(2);
+    for (const preview of previews) {
+      expect(preview.getAttribute("src")).toBe(`/api/projects/${PROJECT_ID}/rooms/${ROOM_ID}/preview`);
+      expect(preview.getAttribute("loading")).toMatch(/^(lazy|eager)$/);
+      expect(preview.getAttribute("decoding")).toBe("async");
+    }
+    fireEvent.load(previews[0]);
+    await waitFor(() => expect(screen.getAllByText("Loading photograph…")).toHaveLength(1));
+    expect(previews[0].parentElement?.getAttribute("data-state")).toBe("loaded");
+    fireEvent.error(previews[1]);
+    expect(await screen.findAllByText("Photograph unavailable")).toHaveLength(1);
+    expect(screen.getByText("The room photograph could not be loaded.")).toBeTruthy();
+    expect(screen.getAllByAltText("Reading corner room photograph")).toHaveLength(1);
+    expect(document.getElementById("room-detail-title")?.textContent).toBe("Reading corner");
+  });
+
+  test("shows a pending preview state for non-ready rooms and selects another room card", async () => {
+    const SECOND_ROOM = "99999999-2222-4333-8444-555555555555";
+    mockFetch((call) => {
+      if (call.method === "GET" && call.url.startsWith("/api/projects?")) {
+        return json({ projects: [{ ...project, metadata: { ...project.metadata, roomCount: 3 } }], total: 1, page: 1, pageSize: 12 });
+      }
+      if (call.method === "GET" && call.url === `/api/projects/${PROJECT_ID}`) {
+        return json({
+          project: { ...project, metadata: { ...project.metadata, roomCount: 3 } },
+          rooms: [
+            { id: ROOM_ID, name: "Reading corner", status: "ready" },
+            { id: SECOND_ROOM, name: "Kitchen light", status: "ready" },
+            { id: "88888888-2222-4333-8444-555555555555", name: "Pending study", status: "processing" },
+          ],
+          variants: [],
+        });
+      }
+      return json({}, 404);
+    });
+    render(<ProjectDashboard user={USER} />);
+    await screen.findByRole("heading", { level: 3, name: "Living room refresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project Living room refresh" }));
+    await waitFor(() => expect(document.getElementById("room-detail-title")?.textContent).toBe("Reading corner"));
+    expect(screen.getAllByText("Preview pending")).toHaveLength(1);
+    expect(screen.queryByAltText("Pending study room photograph")).toBeNull();
+    expect(document.querySelector(".room-detail img")?.getAttribute("src")).toBe(
+      `/api/projects/${PROJECT_ID}/rooms/${ROOM_ID}/preview`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "View room Pending study" }));
+    expect(document.getElementById("room-detail-title")?.textContent).toBe("Pending study");
+    expect(screen.getAllByText("Preview pending")).toHaveLength(2);
+    expect(screen.queryByAltText("Pending study room photograph")).toBeNull();
+    expect(screen.getByText("A larger preview appears when this room is ready.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "View room Kitchen light" }));
+    expect(document.getElementById("room-detail-title")?.textContent).toBe("Kitchen light");
+    expect(document.querySelector(".room-detail img")?.getAttribute("src")).toBe(
+      `/api/projects/${PROJECT_ID}/rooms/${SECOND_ROOM}/preview`,
+    );
+    expect(screen.getByRole("button", { name: "View room Kitchen light" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("clears previous project and preview state when the signed-in account changes", async () => {
+    let mode: "owner-a" | "owner-b" = "owner-a";
+    let listCalls = 0;
+    const { calls } = mockFetch((call) => {
+      if (call.method === "GET" && call.url.startsWith("/api/projects?")) {
+        listCalls += 1;
+        return json({
+          projects: mode === "owner-a" ? [project] : [],
+          total: mode === "owner-a" ? 1 : 0,
+          page: 1,
+          pageSize: 12,
+        });
+      }
+      if (call.method === "GET" && call.url === `/api/projects/${PROJECT_ID}`) {
+        return json({
+          project,
+          rooms: [{ id: ROOM_ID, name: "Reading corner", status: "ready" }],
+          variants: [],
+        });
+      }
+      return json({}, 404);
+    });
+    const { rerender } = render(<ProjectDashboard user={USER} />);
+    await screen.findByRole("heading", { level: 3, name: "Living room refresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project Living room refresh" }));
+    expect(await screen.findAllByAltText("Reading corner room photograph")).toHaveLength(2);
+    expect(listCalls).toBe(1);
+    mode = "owner-b";
+    rerender(<ProjectDashboard user={{ id: "aaaaaaaa-8b1d-4c7a-9e2f-1a2b3c4d5e6f", email: "other@example.test" }} />);
+    expect(await screen.findByText("No projects yet")).toBeTruthy();
+    await waitFor(() => expect(listCalls).toBe(2));
+    expect(screen.queryByAltText("Reading corner room photograph")).toBeNull();
+    expect(screen.queryByText("Reading corner")).toBeNull();
+    expect(document.querySelector(".project-detail")).toBeNull();
+    expect(calls.some((call) => call.url === `/api/projects/${PROJECT_ID}`)).toBe(true);
+    expect(JSON.stringify(calls)).not.toContain("header.payload.signature");
   });
 
   test("applies search, status and sort queries without exposing raw errors", async () => {

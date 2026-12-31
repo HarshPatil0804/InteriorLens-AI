@@ -76,8 +76,8 @@ def test_fresh_upgrade_creates_schema_and_revision_tracking(test_db_settings: Da
     assert current_revision(test_db_settings) is None
     upgrade_database(test_db_settings)
     assert _tables(test_db_settings) == {"projects", "rooms", "alembic_version"}
-    assert current_revision(test_db_settings) == "0001_foundation"
-    head = PROJECT_ROOT / "backend" / "migrations" / "versions" / "0001_foundation.py"
+    assert current_revision(test_db_settings) == "0002_room_photographs"
+    head = PROJECT_ROOT / "backend" / "migrations" / "versions" / "0002_room_photographs.py"
     assert head.is_file()
 
 
@@ -91,7 +91,7 @@ def test_repeated_upgrade_is_a_noop(test_db_settings: DatabaseSettings) -> None:
         engine.dispose()
     upgrade_database(test_db_settings)
     upgrade_database(test_db_settings)
-    assert current_revision(test_db_settings) == "0001_foundation"
+    assert current_revision(test_db_settings) == "0002_room_photographs"
     engine = create_database_engine(test_db_settings)
     try:
         with engine.connect() as connection:
@@ -164,19 +164,19 @@ def test_downgrade_and_reupgrade(test_db_settings: DatabaseSettings) -> None:
     assert current_revision(test_db_settings) is None
     assert _tables(test_db_settings) == {"alembic_version"}
     upgrade_database(test_db_settings)
-    assert current_revision(test_db_settings) == "0001_foundation"
+    assert current_revision(test_db_settings) == "0002_room_photographs"
     assert _tables(test_db_settings) == {"projects", "rooms", "alembic_version"}
 
 
 def test_failed_migration_rolls_back_ddl(test_db_settings: DatabaseSettings, tmp_path: Path) -> None:
     scripts = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, scripts)
-    (scripts / "versions" / "0002_broken.py").write_text(
+    (scripts / "versions" / "0003_broken.py").write_text(
         '"""Deliberately failing revision for rollback verification."""\n'
         "from alembic import op\n"
         "import sqlalchemy as sa\n"
-        'revision = "0002_broken"\n'
-        'down_revision = "0001_foundation"\n'
+        'revision = "0003_broken"\n'
+        'down_revision = "0002_room_photographs"\n'
         "branch_labels = None\n"
         "depends_on = None\n"
         "def upgrade() -> None:\n"
@@ -190,14 +190,14 @@ def test_failed_migration_rolls_back_ddl(test_db_settings: DatabaseSettings, tmp
     with pytest.raises(RuntimeError, match="simulated migration failure"):
         command.upgrade(config, "head")
     # The failed revision is rolled back atomically; the last good revision stays applied.
-    assert current_revision(test_db_settings) == "0001_foundation"
+    assert current_revision(test_db_settings) == "0002_room_photographs"
     assert "broken_table" not in _tables(test_db_settings)
     assert _tables(test_db_settings) == {"projects", "rooms", "alembic_version"}
     with pytest.raises(RuntimeError, match="simulated migration failure"):
         command.upgrade(config, "head")
     assert "broken_table" not in _tables(test_db_settings)
     upgrade_database(test_db_settings)
-    assert current_revision(test_db_settings) == "0001_foundation"
+    assert current_revision(test_db_settings) == "0002_room_photographs"
     assert _tables(test_db_settings) == {"projects", "rooms", "alembic_version"}
 
 
@@ -206,5 +206,5 @@ def test_environment_variable_database_path(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setenv("INTERIORLENS_DATABASE_PATH", str(database_path))
     command.upgrade(alembic_config(None), "head")
     settings = DatabaseSettings(environment="development", path=database_path)
-    assert current_revision(settings) == "0001_foundation"
+    assert current_revision(settings) == "0002_room_photographs"
     assert database_path.is_file()

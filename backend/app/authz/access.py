@@ -128,6 +128,9 @@ class CreateRoomInput(BaseModel):
     source_height: int = Field(gt=0, le=100_000)
     width: int = Field(gt=0, le=100_000)
     height: int = Field(gt=0, le=100_000)
+    original_mime_type: str | None = None
+    original_size_bytes: int | None = Field(default=None, gt=0, le=50_000_000)
+    oriented_file_id: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -137,11 +140,22 @@ class CreateRoomInput(BaseModel):
             raise ValueError("blank name")
         return value
 
-    @field_validator("original_file_id")
+    @field_validator("original_file_id", "oriented_file_id")
     @classmethod
-    def _validate_file_id(cls, value: str) -> str:
+    def _validate_file_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         if _FILE_ID_PATTERN.fullmatch(value) is None:
             raise ValueError("invalid file reference")
+        return value
+
+    @field_validator("original_mime_type")
+    @classmethod
+    def _validate_mime(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value not in ("image/jpeg", "image/png", "image/webp"):
+            raise ValueError("unsupported image type")
         return value
 
     @field_validator("original_sha256", "oriented_sha256")
@@ -361,6 +375,9 @@ def create_room(session: Session, owner: OwnerContext | None, project_id: object
         original_file_id=data.original_file_id,
         original_sha256=data.original_sha256,
         oriented_sha256=data.oriented_sha256,
+        original_mime_type=data.original_mime_type,
+        original_size_bytes=data.original_size_bytes,
+        oriented_file_id=data.oriented_file_id,
         source_width=data.source_width,
         source_height=data.source_height,
         width=data.width,

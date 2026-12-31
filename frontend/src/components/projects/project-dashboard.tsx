@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   parseCreateProjectResponse,
@@ -11,6 +10,12 @@ import {
   type ProjectListResponse,
   type ProjectStatus,
 } from "@/lib/projects/contract";
+import {
+  MAX_UPLOAD_FILE_BYTES,
+  UPLOAD_MEDIA_TYPES,
+  parseRoomErrorEnvelope,
+  parseUploadRoomResponse,
+} from "@/lib/rooms/contract";
 
 const PAGE_SIZE = 12;
 const SESSION_EXPIRED_HREF = "/sign-in?next=%2Fworkspace&reason=session-expired";
@@ -39,9 +44,26 @@ type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; message: string; sessionExpired: boolean };
 
-function safeMessage(status: number, envelope: unknown): { message: string; sessionExpired: boolean } {
+function safeMessage(
+  status: number,
+  envelope: unknown,
+  scope: "project" | "room" = "project",
+): { message: string; sessionExpired: boolean } {
   if (status === 401) {
     return { message: "Your session has expired. Sign in again to continue.", sessionExpired: true };
+  }
+  if (scope === "room") {
+    const parsed = parseRoomErrorEnvelope(envelope);
+    if (status >= 500) {
+      return {
+        message: parsed?.error.message ?? "The project service is temporarily unavailable. Try again shortly.",
+        sessionExpired: false,
+      };
+    }
+    return {
+      message: parsed?.error.message ?? "The upload could not be completed. Try again.",
+      sessionExpired: false,
+    };
   }
   const parsed = parseProjectErrorEnvelope(envelope, { allowServiceUnavailable: true });
   if (status >= 500) {
@@ -58,13 +80,15 @@ async function apiRequest<T>(
   init: RequestInit,
   parse: (value: unknown) => T | null,
   signal?: AbortSignal,
+  errorScope: "project" | "room" = "project",
 ): Promise<ApiResult<T>> {
   try {
+    const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
     const response = await fetch(url, {
       ...init,
       headers: {
         Accept: "application/json",
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...(init.body && !isFormData ? { "Content-Type": "application/json" } : {}),
         ...(init.headers ?? {}),
       },
       cache: "no-store",
@@ -91,7 +115,7 @@ async function apiRequest<T>(
         : { ok: false, message: "The request could not be completed. Try again.", sessionExpired: false };
     }
     if (!response.ok) {
-      const safe = safeMessage(response.status, body);
+      const safe = safeMessage(response.status, body, errorScope);
       return { ok: false, ...safe };
     }
     const parsed = parse(body);
@@ -121,6 +145,13 @@ function validateDescription(value: string): string | null {
   return null;
 }
 
+function validateRoomName(value: string): string | null {
+  if (value.trim().length === 0) return "Enter a room name.";
+  if (value.length > 120) return "Room name must be 120 characters or fewer.";
+  if (hasControl(value)) return "Room name cannot contain control characters.";
+  return null;
+}
+
 function formatDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
@@ -135,10 +166,59 @@ function StatusPill({ status }: { status: ProjectStatus | "ready" | "processing"
   return <span className="status-pill" data-status={status}>{status}</span>;
 }
 
+function RoomPreview({
+  projectId,
+  roomId,
+  roomName,
+  variant,
+}: {
+  projectId: string;
+  roomId: string;
+  roomName: string;
+  variant: "card" | "detail";
+}) {
+  const [state, setState] = useState<"loading" | "loaded" | "error">("loading");
+
+  useEffect(() => {
+    setState("loading");
+  }, [projectId, roomId]);
+
+  if (state === "error") {
+    return (
+      <div className={`room-preview-fallback room-preview-fallback-${variant}`} role="status">
+        <span>Photograph unavailable</span>
+        <span className="field-hint">The room photograph could not be loaded.</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`room-preview room-preview-${variant}`} data-state={state}>
+      {/* Protected previews use cookie auth and must bypass the Next.js image optimizer cache. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`/api/projects/${projectId}/rooms/${roomId}/preview`}
+        alt={`${roomName} room photograph`}
+        loading={variant === "detail" ? "eager" : "lazy"}
+        decoding="async"
+        onLoad={() => setState("loaded")}
+        onError={() => setState("error")}
+      />
+      {state === "loading" ? (
+        <span className="room-preview-loading" role="status">
+          <span className="loading-line" aria-hidden="true" />
+          Loading photograph…
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export function ProjectDashboard({ user }: { user: { id: string; email: string | null } }) {
   const [listState, setListState] = useState<ListState>({ status: "loading" });
   const [detailState, setDetailState] = useState<DetailState | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [detailRefreshKey, setDetailRefreshKey] = useState(0);
 
@@ -165,9 +245,18 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
   const [deleteError, setDeleteError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [uploadName, setUploadName] = useState("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadError, setUploadError] = useState("");
+  const [uploadErrorExpired, setUploadErrorExpired] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState("");
+  const [uploading, setUploading] = useState(false);
+
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const createNameRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const shouldFocusDetail = useRef(false);
+  const previousUserId = useRef(user.id);
 
   const [sortBy, sortOrder] = useMemo(() => sortValue.split("-") as ["updatedAt" | "createdAt" | "name", "asc" | "desc"], [sortValue]);
 
@@ -196,6 +285,31 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
     return () => controller.abort();
   }, [loadProjects, refreshKey]);
 
+  // Clear all account-scoped UI state and preview images when the verified
+  // account changes in the same browser, even before the new list loads.
+  useEffect(() => {
+    if (previousUserId.current === user.id) return;
+    previousUserId.current = user.id;
+    setSelectedId(null);
+    setDetailState(null);
+    setSelectedRoomId(null);
+    setListState({ status: "loading" });
+    setNotice("");
+    setShowCreate(false);
+    setCreateError("");
+    setUploadName("");
+    setUploadFile(null);
+    setUploadError("");
+    setUploadErrorExpired(false);
+    setUploadNotice("");
+    setPage(1);
+    setAppliedSearch("");
+    setSearchInput("");
+    setStatusFilter("");
+    setSortValue("updatedAt-desc");
+    setRefreshKey((key) => key + 1);
+  }, [user.id]);
+
   useEffect(() => {
     if (!selectedId) {
       setDetailState(null);
@@ -211,6 +325,11 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
       if (controller.signal.aborted) return;
       if (result.ok) {
         setDetailState({ status: "ready", data: result.data });
+        setSelectedRoomId((current) =>
+          current && result.data.rooms.some((room) => room.id === current)
+            ? current
+            : result.data.rooms[0]?.id ?? null,
+        );
         setEditName(result.data.project.name);
         setEditDescription(result.data.project.description ?? "");
         setEditStatus(result.data.project.status === "archived" ? "archived" : "active");
@@ -228,6 +347,15 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
   useEffect(() => {
     if (showCreate) createNameRef.current?.focus();
   }, [showCreate]);
+
+  useEffect(() => {
+    setSelectedRoomId(null);
+    setUploadName("");
+    setUploadFile(null);
+    setUploadError("");
+    setUploadErrorExpired(false);
+    setUploadNotice("");
+  }, [selectedId]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -283,6 +411,7 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
 
   function closeDetail() {
     setSelectedId(null);
+    setSelectedRoomId(null);
     setConfirmDelete(false);
     setDeleteError("");
   }
@@ -332,6 +461,86 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
     setRefreshKey((key) => key + 1);
   }
 
+  async function submitUpload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedId || uploading) return;
+    setUploadError("");
+    setUploadErrorExpired(false);
+    setUploadNotice("");
+    const nameProblem = validateRoomName(uploadName);
+    if (nameProblem) {
+      setUploadError(nameProblem);
+      return;
+    }
+    if (!uploadFile) {
+      setUploadError("Choose a photograph to upload.");
+      return;
+    }
+    if (!(UPLOAD_MEDIA_TYPES as readonly string[]).includes(uploadFile.type)) {
+      setUploadError("Choose a JPEG, PNG or WebP image. HEIC and animated images are not supported.");
+      return;
+    }
+    if (uploadFile.size === 0) {
+      setUploadError("The selected file is empty.");
+      return;
+    }
+    if (uploadFile.size > MAX_UPLOAD_FILE_BYTES) {
+      setUploadError("Choose a photograph that is 50 MB or smaller.");
+      return;
+    }
+    const projectId = selectedId;
+    const formData = new FormData();
+    formData.append("name", uploadName);
+    formData.append("file", uploadFile, uploadFile.name);
+    setUploading(true);
+    setNotice("");
+    const result = await apiRequest(
+      `/api/projects/${projectId}/rooms`,
+      { method: "POST", body: formData },
+      parseUploadRoomResponse,
+      undefined,
+      "room",
+    );
+    setUploading(false);
+    if (!result.ok) {
+      setUploadError(
+        result.sessionExpired
+          ? "Your session has expired. Sign in again to upload a photograph."
+          : result.message,
+      );
+      setUploadErrorExpired(result.sessionExpired);
+      return;
+    }
+    const room = result.data.room;
+    setDetailState((previous) => {
+      if (!previous || previous.status !== "ready" || previous.data.project.id !== projectId) {
+        return previous;
+      }
+      const exists = previous.data.rooms.some((item) => item.id === room.id);
+      const rooms = exists
+        ? previous.data.rooms.map((item) => (item.id === room.id ? { id: room.id, name: room.name, status: room.status } : item))
+        : [...previous.data.rooms, { id: room.id, name: room.name, status: room.status }];
+      const metadata = {
+        ...previous.data.project.metadata,
+        roomCount: previous.data.project.metadata.roomCount + (exists ? 0 : 1),
+      };
+      return {
+        status: "ready",
+        data: {
+          ...previous.data,
+          project: { ...previous.data.project, metadata },
+          rooms,
+        },
+      };
+    });
+    setSelectedRoomId(room.id);
+    setUploadName("");
+    setUploadFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    setUploadNotice("Room added from photograph.");
+    setRefreshKey((key) => key + 1);
+  }
+
   async function deleteProject() {
     if (!selectedId) return;
     setDeleting(true);
@@ -345,6 +554,7 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
     }
     setSelectedId(null);
     setDetailState(null);
+    setSelectedRoomId(null);
     setConfirmDelete(false);
     setNotice("Project deleted.");
     setRefreshKey((key) => key + 1);
@@ -352,29 +562,24 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
 
   const listData = listState.status === "ready" ? listState.data : null;
   const totalPages = listData ? Math.max(1, Math.ceil(listData.total / listData.pageSize)) : 1;
+  const selectedRoom = detailState?.status === "ready"
+    ? detailState.data.rooms.find((room) => room.id === selectedRoomId) ?? null
+    : null;
 
   return (
     <div className="dashboard">
-      <section className="dashboard-hero" aria-labelledby="workspace-title">
-        <Image
-          src="/images/room-dining.jpg"
-          alt=""
-          fill
-          priority
-          sizes="(max-width: 768px) 100vw, 1200px"
-          className="cover-image"
-        />
-        <div className="dashboard-hero-copy">
-          <p className="eyebrow eyebrow-light">Project studio</p>
+      <section className="studio-bar" aria-labelledby="workspace-title">
+        <div className="studio-bar-copy">
+          <p className="eyebrow">Project studio</p>
           <h1 id="workspace-title">Your workspace</h1>
-          <p className="dashboard-hero-lede">
-            Keep every client project in one calm place. Create, refine and archive projects before the room and material phases begin.
+          <p className="studio-bar-lede">
+            Organize client projects and validated room photographs in one private workspace.
           </p>
-          <div className="dashboard-hero-actions">
-            <button type="button" className="button button-light" onClick={() => { setNotice(""); setShowCreate(true); setCreateError(""); }}>
-              New project
-            </button>
-          </div>
+        </div>
+        <div className="studio-bar-actions">
+          <button type="button" className="button button-primary" onClick={() => { setNotice(""); setShowCreate(true); setCreateError(""); }}>
+            New project
+          </button>
         </div>
       </section>
 
@@ -695,22 +900,156 @@ export function ProjectDashboard({ user }: { user: { id: string; email: string |
                   <section className="detail-section" aria-labelledby="rooms-title">
                     <h3 id="rooms-title">Rooms</h3>
                     {detailState.data.rooms.length > 0 ? (
-                      <ul className="room-list">
-                        {detailState.data.rooms.map((room) => (
-                          <li key={room.id} className="room-item">
-                            <span>{room.name}</span>
-                            <StatusPill status={room.status} />
-                          </li>
-                        ))}
-                      </ul>
+                      <>
+                        <ul className="room-list">
+                          {detailState.data.rooms.map((room) => (
+                            <li key={room.id}>
+                              <article
+                                className="room-card"
+                                data-selected={selectedRoomId === room.id ? "true" : undefined}
+                              >
+                                <div className="room-card-media">
+                                  {room.status === "ready" && selectedId ? (
+                                    <RoomPreview
+                                      key={`${selectedId}-${room.id}-card`}
+                                      projectId={selectedId}
+                                      roomId={room.id}
+                                      roomName={room.name}
+                                      variant="card"
+                                    />
+                                  ) : (
+                                    <div className="room-preview-fallback room-preview-fallback-card" role="status">
+                                      <span>{room.status === "processing" ? "Preview pending" : "No preview available"}</span>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="room-card-body">
+                                  <h4>{room.name}</h4>
+                                  <div className="room-card-footer">
+                                    <StatusPill status={room.status} />
+                                    <button
+                                      type="button"
+                                      className="text-button room-card-open"
+                                      onClick={() => setSelectedRoomId(room.id)}
+                                      aria-pressed={selectedRoomId === room.id}
+                                      aria-label={`View room ${room.name}`}
+                                    >
+                                      View room
+                                    </button>
+                                  </div>
+                                </div>
+                              </article>
+                            </li>
+                          ))}
+                        </ul>
+                        <section className="room-detail" aria-labelledby="room-detail-title">
+                          {selectedRoom && selectedId ? (
+                            <>
+                              <div className="room-detail-heading">
+                                <div>
+                                  <p className="eyebrow">Room detail</p>
+                                  <h4 id="room-detail-title">{selectedRoom.name}</h4>
+                                </div>
+                                <StatusPill status={selectedRoom.status} />
+                              </div>
+                              {selectedRoom.status === "ready" ? (
+                                <div className="room-detail-media">
+                                  <RoomPreview
+                                    key={`${selectedId}-${selectedRoom.id}-detail`}
+                                    projectId={selectedId}
+                                    roomId={selectedRoom.id}
+                                    roomName={selectedRoom.name}
+                                    variant="detail"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="room-preview-fallback room-preview-fallback-detail" role="status">
+                                  <span>{selectedRoom.status === "processing" ? "Preview pending" : "No preview available"}</span>
+                                  <span className="field-hint">A larger preview appears when this room is ready.</span>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="rooms-empty">
+                              <p>Choose a room card to see its larger preview.</p>
+                            </div>
+                          )}
+                        </section>
+                      </>
                     ) : (
                       <div className="rooms-empty">
                         <p>No rooms yet.</p>
-                        <p className="field-hint">
-                          Room photograph upload is not enabled yet. It opens after the approved image decoding limits are in place.
-                        </p>
+                        <p className="field-hint">Add the first room photograph below.</p>
                       </div>
                     )}
+                    <form className="room-upload" onSubmit={submitUpload} noValidate aria-busy={uploading ? "true" : undefined}>
+                      <div>
+                        <h4>Add a room photograph</h4>
+                        <p className="field-hint">
+                          JPEG, PNG or WebP, up to 50 MB and 8,000 px on the longest edge. HEIC and animated images are not supported.
+                        </p>
+                      </div>
+                      {uploadError ? (
+                        <p className="auth-message auth-message-error" role="alert">
+                          {uploadError}{" "}
+                          {uploadErrorExpired ? (
+                            <a className="text-link room-upload-link" href={SESSION_EXPIRED_HREF}>Sign in again</a>
+                          ) : null}
+                        </p>
+                      ) : null}
+                      {uploadNotice ? <p className="auth-message auth-message-success" role="status">{uploadNotice}</p> : null}
+                      <div className="field">
+                        <label htmlFor="room-upload-name">Room name</label>
+                        <input
+                          id="room-upload-name"
+                          className="input"
+                          type="text"
+                          value={uploadName}
+                          maxLength={120}
+                          required
+                          autoComplete="off"
+                          placeholder="Reading corner"
+                          disabled={uploading}
+                          onChange={(event) => { setUploadName(event.target.value); setUploadError(""); setUploadErrorExpired(false); }}
+                          aria-describedby="room-upload-name-hint"
+                          aria-invalid={uploadError ? "true" : undefined}
+                        />
+                        <p id="room-upload-name-hint" className="field-hint">Up to 120 characters. Give each room a name you will recognise later.</p>
+                      </div>
+                      <div className="field">
+                        <label htmlFor="room-upload-file">Photograph</label>
+                        <input
+                          id="room-upload-file"
+                          ref={fileInputRef}
+                          className="input file-input"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          required
+                          disabled={uploading}
+                          onChange={(event) => {
+                            setUploadFile(event.target.files?.[0] ?? null);
+                            setUploadError("");
+                            setUploadErrorExpired(false);
+                          }}
+                          aria-describedby="room-upload-file-hint"
+                          aria-invalid={uploadError ? "true" : undefined}
+                        />
+                        <p id="room-upload-file-hint" className="field-hint">
+                          Choose one JPEG, PNG or WebP image. The original stays unchanged; the working preview removes camera and location metadata.
+                        </p>
+                      </div>
+                      <div className="form-actions">
+                        <button type="submit" className="button button-primary" disabled={uploading}>
+                          {uploading ? "Uploading photograph…" : "Add room"}
+                        </button>
+                      </div>
+                      {uploading ? (
+                        <div className="room-upload-progress" role="status" aria-live="polite">
+                          <span className="room-upload-progress-bar" aria-hidden="true" />
+                          <span>Uploading and processing photograph.</span>
+                        </div>
+                      ) : null}
+                    </form>
                   </section>
 
                   <section className="detail-section" aria-labelledby="materials-title">
